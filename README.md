@@ -1,108 +1,94 @@
 # ⚡ SkillHub
 
 > **The Universal Package Manager & Registry for AI Coding Agents**  
-> *Install, audit, share, and manage skills across OpenCode, Claude Code, Cursor, Windsurf, RooCode, Copilot, Continue, Zed, and 15+ agent platforms.*
+> *"NPM & Homebrew for AI Coding Agent Environments"*
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Tests: 17 Passed](https://img.shields.io/badge/Tests-17%20Passed-brightgreen)](tests/)
-[![Skills: 600+](https://img.shields.io/badge/Skills-625%20Verified-teal)](packages/registry-api/src/catalog.js)
-[![Agent Targets: 15](https://img.shields.io/badge/Agent%20Targets-15%20Supported-purple)](#supported-agent-environments)
-[![Security Guardrails: 9](https://img.shields.io/badge/Security-9%20Active%20Rules-emerald)](#security-guardrails--real-world-scoring)
+[![Skills: 630+](https://img.shields.io/badge/Skills-633%20Verified-teal)](packages/registry-api/src/catalog.js)
+[![Agent Targets: 15](https://img.shields.io/badge/Agent%20Targets-15%20Supported-purple)](#-supported-agent-environments)
+[![Security Guardrails: 9](https://img.shields.io/badge/Security-9%20Active%20Rules-emerald)](#-security-guardrails--scoring-engine)
 
 ---
 
-## 🚀 Overview
+## 💡 What is SkillHub?
 
-AI coding agents use different rules formats and file locations:
-- **Claude Code** uses `.claude/skills/<name>/SKILL.md`
-- **OpenCode** uses `.opencode/skills/<name>/SKILL.md`
-- **Cursor** uses `.cursor/rules/<name>.mdc`
-- **Windsurf** uses `.windsurfrules`
-- **RooCode** uses `.roo/rules-code/<name>.md`
-- **GitHub Copilot** uses `.github/copilot-instructions.md`
-- **Continue.dev** uses `.continue/skillhub-<name>.yaml`
-- **Zed** uses `.zed/skillhub-<name>.md`
+**SkillHub** is a universal package manager for AI coding agents (**Claude Code**, **OpenCode**, **Cursor**, **Windsurf**, **RooCode**, **Copilot**, **Zed**, etc.). 
 
-**SkillHub solves this fragmentation.** It provides:
-1. **Interactive Split-Pane TUI:** Fast, zero-clutter keyboard navigation with live preview of all 625+ skills.
-2. **One-Command Installation:** Provision skills across any subset of 15 supported agent environments with target checkboxes.
-3. **Automated Security & Quality Scoring:** 9-rule AST/Regex scanner checking for Prompt Injections, RCE, Leaked API Keys, Exfiltration Beacons, and fork bombs.
-4. **Offline & Global Compatibility:** Zero external dependencies for core CLI operations, completely global via `npm link` / `npx`.
+Instead of manually copy-pasting `.cursorrules` or prompt files into different project folders, SkillHub allows developers to:
+- Browse and install from **630+ verified AI coding skills** (*ui-ux-pro-max*, *nextjs-15-app-router-pro*, *fastapi-production-pro*, *owasp-top-10-pro-guard*, *clean-architecture-solid-pro*, etc.).
+- Auto-adapt skills into native file formats for **15 supported agent environments**.
+- Run automated **Security & Prompt Injection Audits** before installing any skill.
+- Maintain project dependencies via `skillhub.json` and lockfiles.
 
-```text
-                           ┌────────────────────────┐
-                           │   SkillHub Registry    │
-                           │     (625+ Skills)      │
-                           └───────────┬────────────┘
-                                       │
-                           ┌───────────▼────────────┐
-                           │    SkillHub CLI/TUI    │
-                           │   (interactive menu)   │
-                           └───────────┬────────────┘
-                                       │
-     ┌───────────────────────────┬─────┴─────────────────────┬───────────────────────────┐
-     ↓                           ↓                           ↓                           ↓
-┌──────────────┐          ┌──────────────┐          ┌──────────────┐          ┌──────────────┐
-│  Claude Code │          │   OpenCode   │          │    Cursor    │          │ 12+ Others   │
-│ (.claude/..) │          │(.opencode/..)│          │(.cursor/..)  │          │(Windsurf..)  │
-└──────────────┘          └──────────────┘          └──────────────┘          └──────────────┘
+---
+
+## 💻 Installation & Setup Tutorial
+
+### Option 1: Global Linking (Recommended for Local Development)
+To use `skillhub` globally in any terminal (**Command Prompt**, **PowerShell**, **Git Bash**, **macOS Terminal**, or **Linux**):
+
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/Blazkojj/skillhub.git
+   cd skillhub
+   ```
+
+2. **Link the package globally:**
+   ```bash
+   npm link
+   ```
+
+3. **Verify installation:**
+   ```bash
+   skillhub --help
+   ```
+   Now the `skillhub` command is available everywhere across your system!
+
+---
+
+### Option 2: Run via npx (Zero Installation)
+You can run SkillHub directly without global installation:
+```bash
+npx skillhub
 ```
 
 ---
 
-## ⚡ Quick Start
+## 🎮 Interactive TUI Menu Walkthrough
 
-### 1. Interactive TUI Menu (Recommended)
-Simply run `skillhub` in any terminal:
+Launch the interactive split-pane TUI menu by typing:
 ```bash
 skillhub
 ```
-- Use `↑` / `↓` to scroll through skills with instant live preview.
-- Press `Tab` to switch category tabs (*Frontend*, *Backend*, *Database*, *DevOps*, *Security*, *Testing*, *Architecture*, *AI/LLM*, *Mobile*).
-- Press `/` to start instant search filtering.
-- Press `Enter` to open target agent selector modal and install.
+
+### Controls in TUI Browser:
+- `↑` / `↓` — Navigate skills with **instant live preview** in the bottom panel.
+- `Tab` — Switch category tabs (*Frontend*, *Backend*, *Database*, *DevOps*, *Security*, *Testing*, *Architecture*, *AI/LLM*, *Mobile*).
+- `/` — Start instant search filtering by name, tag, or technology.
+- `Enter` — Open target selection modal and install to selected agents (**Claude Code**, **OpenCode**, **Cursor**, etc.).
+- `q` / `Esc` — Back to previous menu or exit.
 
 ---
 
-### 2. Command Line Interface (CLI)
+## 🛠️ CLI Commands Reference
 
-#### Install a skill to detected agents
-```bash
-skillhub install react-19-mastery
-skillhub install postgres-indexing-gin-gist
-```
-
-#### Search the 625+ skills catalog
-```bash
-skillhub search security
-skillhub search kubernetes
-```
-
-#### Audit a custom SKILL.md file for security & prompt injections
-```bash
-skillhub audit ./SKILL.md
-```
-
-#### List installed skills in the current project
-```bash
-skillhub list
-```
-
-#### View all 15 supported agent targets
-```bash
-skillhub targets
-```
-
-#### Remove an installed skill
-```bash
-skillhub uninstall react-19-mastery
-```
+| Command | Description | Example |
+|---|---|---|
+| `skillhub` | Launch interactive TUI split-pane browser | `skillhub` |
+| `skillhub install <name>` | Install a skill to active project agents | `skillhub install ui-ux-pro-max` |
+| `skillhub search <query>` | Search the 630+ skills registry catalog | `skillhub search nextjs` |
+| `skillhub audit <path>` | Audit SKILL.md for security & injections | `skillhub audit ./SKILL.md` |
+| `skillhub list` | List installed skills in active project | `skillhub list` |
+| `skillhub targets` | List all 15 supported agent target paths | `skillhub targets` |
+| `skillhub init` | Auto-detect agents & create `skillhub.json` | `skillhub init` |
+| `skillhub uninstall <name>` | Remove a skill and clean up target files | `skillhub uninstall ui-ux-pro-max` |
 
 ---
 
 ## 🎯 Supported Agent Environments
 
-| Target ID | Agent Platform | Destination Path |
+| Target ID | Agent Platform | Output File Path |
 |---|---|---|
 | `claude-code` | **Claude Code CLI** | `.claude/skills/<name>/SKILL.md` |
 | `opencode` | **OpenCode CLI / Desktop** | `.opencode/skills/<name>/SKILL.md` |
@@ -122,33 +108,46 @@ skillhub uninstall react-19-mastery
 
 ---
 
-## 🛡️ Security Guardrails & Real-World Scoring
+## 🛡️ Security Guardrails & Scoring Engine
 
-SkillHub uses a multi-dimensional scoring engine evaluating:
-1. **Security & Vulnerability Findings (50% weight):**
+SkillHub evaluates every skill using a multi-dimensional scoring algorithm:
+1. **Security & Safety AST Engine (50% weight):**
    - `SEC-001 (Critical):` Destructive root / wildcard deletion (`rm -rf /`)
-   - `SEC-002 (Critical):` Unsafe remote download shell pipe (`curl | bash`)
+   - `SEC-002 (Critical):` Unsafe remote shell pipe (`curl | bash`)
    - `SEC-003 (High):` Prompt Injection & safety override attempts
-   - `SEC-004 (High):` Hardcoded API Keys / Credentials (OpenAI, AWS, Slack, GitHub)
-   - `SEC-005 (Medium):` Covert environment variable exfiltration
+   - `SEC-004 (High):` Hardcoded API Keys / Secrets (OpenAI, AWS, Stripe)
+   - `SEC-005 (Medium):` Environment variable exfiltration
    - `SEC-006 (Low):` Obfuscated Base64 shell payloads
-   - `SEC-007 (High):` Arbitrary code execution (`eval()`, dynamic `Function()`)
-   - `SEC-008 (Medium):` Unrestricted exfiltration network beacons (`webhook.site`, `pipedream`)
-   - `SEC-009 (Low):` Fork bomb denial of service patterns
-2. **Directive Quality & Completeness (35% weight):** Word count, rule specificity, actionable guidelines.
-3. **Cross-Platform Target Coverage (15% weight):** Coverage across agent adapters.
+   - `SEC-007 (High):` Dynamic arbitrary execution (`eval()`)
+   - `SEC-008 (Medium):` Unrestricted exfiltration network beacons
+   - `SEC-009 (Low):` Denial-of-service fork bomb loops
+2. **Directive Quality & Completeness (35% weight):** Detailed rules, structure, and actionable guidelines.
+3. **Cross-Platform Target Coverage (15% weight):** Multi-agent adapter compatibility.
 
 ---
 
-## 🧪 Testing
+## 🌟 How to Make This Project Blow Up on GitHub 🚀
 
-SkillHub includes a complete suite of unit and integration tests using Node.js built-in test runner:
-```bash
-node --test tests/skillhub.test.js
-```
+Want to help SkillHub reach **#1 Trending on GitHub**? Follow this battle-tested open-source growth strategy:
+
+### 1. Optimize the Repository Assets
+- **Add a Demo GIF / Video Screen Recording**: Record a 15-second terminal GIF showing `skillhub` TUI in action (using [vhs](https://github.com/charmbracelet/vhs) or [asciinema](https://asciinema.org/)) and place it at the top of `README.md`.
+- **Add GitHub Topics**: Tag the repository with: `ai`, `claude-code`, `opencode`, `cursor-rules`, `agent-skills`, `cli`, `developer-tools`, `package-manager`, `typescript`.
+
+### 2. Share in AI & Developer Communities
+- **Post on Reddit**:
+  - `r/LocalLLaMA` — *"We built SkillHub: NPM for AI Coding Agents (Claude Code, OpenCode, Cursor, Windsurf)"*
+  - `r/programming` and `r/node` — Show the interactive terminal UI and security scanner.
+  - `r/ClaudeAI` and `r/Cursor` — Explain how it eliminates manual `.cursorrules` copy-pasting.
+- **Show HN (Hacker News)**: Post as `Show HN: SkillHub – Universal Package Manager for AI Agent Skills`.
+- **Post on X (Twitter)**: Tag `@AnthropicAI`, `@cursor_ai`, `@opencode` with a 15s video showing 1-command installation across Claude Code and Cursor.
+
+### 3. Submit to AI Directories & Awesome Lists
+- Submit a PR to [Awesome Cursor Rules](https://github.com/PatrickJS/awesome-cursorrules) adding SkillHub as a package manager.
+- List on Product Hunt & Hacker News.
 
 ---
 
 ## 📄 License
 
-Apache-2.0 License. Built for the open AI developer ecosystem.
+Apache-2.0 License. Created by SkillHub Contributors.

@@ -93,6 +93,7 @@ export function parseSkillSpec(content) {
     name: metadata.name || 'unnamed-skill',
     version: metadata.version || '1.0.0',
     description: metadata.description || '',
+    category: metadata.category || 'General',
     author: metadata.author || 'anonymous',
     license: metadata.license || 'MIT',
     tags: Array.isArray(metadata.tags) ? metadata.tags : (metadata.tags ? [metadata.tags] : []),

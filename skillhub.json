@@ -6,7 +6,7 @@
     "claude-code"
   ],
   "dependencies": {
-    "app-security-audit": "^1.2.0",
-    "pytest-expert": "^1.0.0"
+    "pytest-expert": "^1.0.0",
+    "stripe-payment-webhooks": "^1.0.0"
   }
 }
