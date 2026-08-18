@@ -10,8 +10,6 @@ import {
 } from '../../core/src/index.js';
 import { launchInteractiveMenu } from './menu.js';
 import { banner, colors, logSuccess, logInfo, logWarn, logError, formatTable } from './ui.js';
-
-// Internal Official Catalog Fallback for instant offline usage
 import { OFFICIAL_CATALOG } from '../../registry-api/src/catalog.js';
 
 export async function runCli(args) {
@@ -64,20 +62,21 @@ export async function runCli(args) {
 
 function showHelp() {
   console.log(`
-  ${colors.bold}USAGE:${colors.reset}
+  ${colors.bold}${colors.white}USAGE:${colors.reset}
     $ skillhub <command> [options]
+    $ skillhub                   ${colors.dim}Launch interactive TUI menu${colors.reset}
 
-  ${colors.bold}COMMANDS:${colors.reset}
-    ${colors.cyan}install <skill>${colors.reset}     Install a skill into all detected agents (.opencode, .claude, .cursor)
-    ${colors.cyan}uninstall <skill>${colors.reset}   Remove an installed skill
-    ${colors.cyan}list${colors.reset}               List all currently installed skills in your project
-    ${colors.cyan}search <query>${colors.reset}     Search for skills in the global SkillHub Registry
-    ${colors.cyan}audit <path|skill>${colors.reset}  Run Automated Security & Prompt-Injection Audit
-    ${colors.cyan}init [name]${colors.reset}        Initialize a new SkillHub manifest or create a skill template
-    ${colors.cyan}validate <path>${colors.reset}    Validate SKILL.md specification compliance
-    ${colors.cyan}publish <path>${colors.reset}     Publish your skill to the global SkillHub Registry
+  ${colors.bold}${colors.white}COMMANDS:${colors.reset}
+    ${colors.cyanBright}install <skill>${colors.reset}     Install a skill into all detected agents (.opencode, .claude, .cursor)
+    ${colors.cyanBright}uninstall <skill>${colors.reset}   Remove an installed skill and clean up target rules
+    ${colors.cyanBright}list${colors.reset}               List all currently installed skills in project
+    ${colors.cyanBright}search <query>${colors.reset}     Search for verified skills in the registry
+    ${colors.cyanBright}audit <path|skill>${colors.reset}  Run Automated Security & Prompt-Injection Audit
+    ${colors.cyanBright}init [name]${colors.reset}        Initialize a new SkillHub manifest or create template
+    ${colors.cyanBright}validate <path>${colors.reset}    Validate SKILL.md specification compliance
+    ${colors.cyanBright}publish <path>${colors.reset}     Publish skill to the global SkillHub Registry
 
-  ${colors.bold}EXAMPLES:${colors.reset}
+  ${colors.bold}${colors.white}EXAMPLES:${colors.reset}
     $ skillhub install app-security-audit
     $ skillhub install frontend-design --target opencode
     $ skillhub audit .skills/app-security-audit/SKILL.md
@@ -89,8 +88,8 @@ function handleInit(args) {
   const targetDir = process.cwd();
   const config = getOrCreateProjectConfig(targetDir);
 
-  logSuccess(`Initialized SkillHub project manifest in ${colors.bold}skillhub.json${colors.reset}`);
-  logInfo(`Detected target agents: ${colors.cyan}${config.targets.join(', ')}${colors.reset}`);
+  logSuccess(`Initialized project manifest in ${colors.bold}skillhub.json${colors.reset}`);
+  logInfo(`Detected target agents: ${colors.cyanBright}${config.targets.join(', ')}${colors.reset}`);
 }
 
 async function handleInstall(args) {
@@ -105,10 +104,9 @@ async function handleInstall(args) {
 
   logInfo(`Searching for skill '${colors.bold}${skillName}${colors.reset}'...`);
 
-  // 1. Check official/local registry catalog
+  // 1. Check catalog
   let skillRawContent = OFFICIAL_CATALOG[skillName];
   if (!skillRawContent) {
-    // Check if local file path
     if (fs.existsSync(skillName)) {
       skillRawContent = fs.readFileSync(skillName, 'utf8');
     }
@@ -121,35 +119,34 @@ async function handleInstall(args) {
 
   // 2. Parse Spec
   const spec = parseSkillSpec(skillRawContent);
-  logInfo(`Found ${colors.cyan}${spec.name}@v${spec.version}${colors.reset} - ${spec.description}`);
+  logInfo(`Found ${colors.cyanBright}${spec.name}@v${spec.version}${colors.reset} - ${spec.description}`);
 
-  // 3. Security Audit Skan
-  logInfo(`Running automated Security & Safety Scan...`);
+  // 3. Security Scan
+  logInfo(`Running automated Security & Safety Guardrails Scan...`);
   const scanResult = scanSkillSecurity(spec);
   if (!scanResult.safe) {
     logError(`Security Scan FAILED (Score: ${scanResult.score}/100)!`);
     for (const finding of scanResult.findings) {
       logError(` [${finding.id}] ${finding.title}: ${finding.description}`);
     }
-    logWarn(`Installation aborted to protect your system. Use --force to bypass.`);
+    logWarn(`Installation aborted to protect your environment. Use --force to bypass.`);
     return;
   }
 
   logSuccess(`Security Scan PASSED (Score: ${scanResult.score}/100 - Clean)`);
 
-  // 4. Adapt and write files to target agents
+  // 4. Adapt and write files
   const filesToInstall = adaptSkillToTargets(spec, config.targets);
   for (const file of filesToInstall) {
     const fullPath = path.join(projectDir, file.relativePath);
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
     
-    // For windsurf or appended rules, handle properly
     if (file.relativePath === '.windsurfrules' && fs.existsSync(fullPath)) {
       fs.appendFileSync(fullPath, file.content, 'utf8');
     } else {
       fs.writeFileSync(fullPath, file.content, 'utf8');
     }
-    logSuccess(`Installed target [${colors.cyan}${file.target}${colors.reset}]: ${file.relativePath}`);
+    logSuccess(`Provisioned target [${colors.cyanBright}${file.target}${colors.reset}]: ${file.relativePath}`);
   }
 
   // 5. Update Manifest
@@ -204,7 +201,7 @@ function handleList() {
     return;
   }
 
-  console.log(`  ${colors.bold}Installed Skills in ${config.name}:${colors.reset}\n`);
+  console.log(`  ${colors.bold}${colors.white}Installed Skills in ${config.name}:${colors.reset}\n`);
   const rows = deps.map(([name, ver]) => [name, ver, config.targets.join(', ')]);
   formatTable(['Skill Name', 'Version', 'Active Targets'], rows);
 }
@@ -221,16 +218,16 @@ function handleAudit(args) {
   logInfo(`Auditing ${colors.bold}${spec.name}${colors.reset} (${targetPath})...`);
 
   const result = scanSkillSecurity(spec);
-  console.log(`\n  ${colors.bold}SECURITY AUDIT REPORT${colors.reset}`);
+  console.log(`\n  ${colors.bold}${colors.white}SECURITY AUDIT REPORT${colors.reset}`);
   console.log(`  ──────────────────────────────────────`);
   console.log(`  Status:         ${result.safe ? colors.green + 'SAFE' : colors.red + 'UNSAFE'}${colors.reset}`);
   console.log(`  Security Score: ${result.score}/100`);
   console.log(`  Scanned Rules:  ${result.scannedRules.length} security rules\n`);
 
   if (result.findings.length === 0) {
-    logSuccess('Zero vulnerabilities or malicious patterns detected.');
+    logSuccess('Zero vulnerabilities or malicious prompt injections detected.');
   } else {
-    logWarn(`Detected ${result.findings.length} security finding(s):`);
+    logWarn(`Detected ${result.findings.length} security alert(s):`);
     for (const f of result.findings) {
       console.log(`  ${colors.red}• [${f.id}] (${f.severity.toUpperCase()}) ${f.title}${colors.reset}`);
       console.log(`    ${colors.dim}${f.description} (Line ${f.line})${colors.reset}`);
