@@ -5,5 +5,8 @@
     "opencode",
     "claude-code"
   ],
-  "dependencies": {}
+  "dependencies": {
+    "docker-devops": "^1.0.0",
+    "app-security-audit": "^1.2.0"
+  }
 }
