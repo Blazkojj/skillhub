@@ -1,15 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { 
-  parseSkillSpec, 
-  scanSkillSecurity, 
-  adaptSkillToTargets, 
+import {
+  parseSkillSpec,
+  scanSkillSecurity,
+  adaptSkillToTargets,
   getOrCreateProjectConfig,
   saveProjectConfig,
-  stringifySkillSpec
+  stringifySkillSpec,
+  detectTargets,
 } from '../../core/src/index.js';
-import { launchInteractiveMenu } from './menu.js';
-import { banner, colors, logSuccess, logInfo, logWarn, logError, formatTable } from './ui.js';
+import { launchInteractiveMenu, doInstall } from './menu.js';
+import {
+  banner, c, logSuccess, logInfo, logWarn, logError, formatTable,
+  withSpinner, progressBar, sleep, divider
+} from './ui.js';
 import { OFFICIAL_CATALOG } from '../../registry-api/src/catalog.js';
 
 export async function runCli(args) {
@@ -18,276 +22,350 @@ export async function runCli(args) {
     return;
   }
 
-  banner();
-  const command = args[0] || 'help';
+  const command = args[0];
+  const rest    = args.slice(1);
 
   switch (command) {
-    case 'init':
-      handleInit(args.slice(1));
-      break;
     case 'install':
     case 'add':
     case 'i':
-      await handleInstall(args.slice(1));
+      await cmdInstall(rest);
       break;
     case 'uninstall':
     case 'remove':
     case 'rm':
-      handleUninstall(args.slice(1));
+      cmdUninstall(rest);
       break;
     case 'list':
     case 'ls':
-      handleList();
+      cmdList();
       break;
     case 'audit':
     case 'scan':
-      handleAudit(args.slice(1));
+      await cmdAudit(rest);
       break;
     case 'search':
-      handleSearch(args.slice(1));
+      cmdSearch(rest);
+      break;
+    case 'init':
+      cmdInit(rest);
       break;
     case 'validate':
     case 'check':
-      handleValidate(args.slice(1));
+      cmdValidate(rest);
       break;
     case 'publish':
-      handlePublish(args.slice(1));
+      cmdPublish(rest);
+      break;
+    case 'targets':
+      cmdTargets();
       break;
     case 'help':
+    case '--help':
+    case '-h':
     default:
+      banner();
       showHelp();
       break;
   }
 }
 
+// ─── Help ─────────────────────────────────────────────────────────────────────
+
 function showHelp() {
   console.log(`
-  ${colors.bold}${colors.white}USAGE:${colors.reset}
+  ${c.bold}${c.white}USAGE${c.reset}
     $ skillhub <command> [options]
-    $ skillhub                   ${colors.dim}Launch interactive TUI menu${colors.reset}
+    $ skillhub                      ${c.dim}Launch interactive TUI menu${c.reset}
 
-  ${colors.bold}${colors.white}COMMANDS:${colors.reset}
-    ${colors.cyanBright}install <skill>${colors.reset}     Install a skill into all detected agents (.opencode, .claude, .cursor)
-    ${colors.cyanBright}uninstall <skill>${colors.reset}   Remove an installed skill and clean up target rules
-    ${colors.cyanBright}list${colors.reset}               List all currently installed skills in project
-    ${colors.cyanBright}search <query>${colors.reset}     Search for verified skills in the registry
-    ${colors.cyanBright}audit <path|skill>${colors.reset}  Run Automated Security & Prompt-Injection Audit
-    ${colors.cyanBright}init [name]${colors.reset}        Initialize a new SkillHub manifest or create template
-    ${colors.cyanBright}validate <path>${colors.reset}    Validate SKILL.md specification compliance
-    ${colors.cyanBright}publish <path>${colors.reset}     Publish skill to the global SkillHub Registry
+  ${c.bold}${c.white}COMMANDS${c.reset}
+    ${c.tealBright}install <skill>${c.reset}     Install a skill into all auto-detected agent environments
+    ${c.tealBright}uninstall <skill>${c.reset}   Remove a skill and clean up all provisioned files
+    ${c.tealBright}list${c.reset}               Show installed skills and their active targets
+    ${c.tealBright}search <query>${c.reset}     Search the registry catalog
+    ${c.tealBright}audit <path>${c.reset}       Run security & prompt-injection audit on a SKILL.md
+    ${c.tealBright}init${c.reset}               Initialize skillhub.json and auto-detect environments
+    ${c.tealBright}validate <path>${c.reset}    Validate a SKILL.md spec for compliance
+    ${c.tealBright}publish <path>${c.reset}     Publish a skill to the global registry
+    ${c.tealBright}targets${c.reset}            List all supported agent environment targets
 
-  ${colors.bold}${colors.white}EXAMPLES:${colors.reset}
+  ${c.bold}${c.white}EXAMPLES${c.reset}
     $ skillhub install app-security-audit
-    $ skillhub install frontend-design --target opencode
-    $ skillhub audit .skills/app-security-audit/SKILL.md
+    $ skillhub install typescript-strict
+    $ skillhub audit ./SKILL.md
     $ skillhub search database
+    $ skillhub targets
 `);
 }
 
-function handleInit(args) {
-  const targetDir = process.cwd();
-  const config = getOrCreateProjectConfig(targetDir);
+// ─── install ──────────────────────────────────────────────────────────────────
 
-  logSuccess(`Initialized project manifest in ${colors.bold}skillhub.json${colors.reset}`);
-  logInfo(`Detected target agents: ${colors.cyanBright}${config.targets.join(', ')}${colors.reset}`);
-}
-
-async function handleInstall(args) {
+async function cmdInstall(args) {
+  banner();
   if (args.length === 0) {
-    logError('Please specify a skill name to install. Example: skillhub install app-security-audit');
+    logError('Specify a skill name. Example: skillhub install app-security-audit');
     return;
   }
 
-  const skillName = args[0];
+  const skillName  = args[0];
   const projectDir = process.cwd();
-  const config = getOrCreateProjectConfig(projectDir);
+  const config     = getOrCreateProjectConfig(projectDir);
 
-  logInfo(`Searching for skill '${colors.bold}${skillName}${colors.reset}'...`);
-
-  // 1. Check catalog
-  let skillRawContent = OFFICIAL_CATALOG[skillName];
-  if (!skillRawContent) {
-    if (fs.existsSync(skillName)) {
-      skillRawContent = fs.readFileSync(skillName, 'utf8');
-    }
+  let rawContent = OFFICIAL_CATALOG[skillName];
+  if (!rawContent && fs.existsSync(skillName)) {
+    rawContent = fs.readFileSync(skillName, 'utf8');
   }
 
-  if (!skillRawContent) {
-    logError(`Skill '${skillName}' not found in registry. Try running: skillhub search ${skillName}`);
+  if (!rawContent) {
+    logError(`Skill '${skillName}' not found in registry.`);
+    logInfo(`Try: skillhub search ${skillName}`);
     return;
   }
 
-  // 2. Parse Spec
-  const spec = parseSkillSpec(skillRawContent);
-  logInfo(`Found ${colors.cyanBright}${spec.name}@v${spec.version}${colors.reset} - ${spec.description}`);
+  const spec = parseSkillSpec(rawContent);
+  logInfo(`Found ${c.tealBright}${spec.name}@v${spec.version}${c.reset}  —  ${c.dim}${spec.description}${c.reset}`);
+  console.log('');
 
-  // 3. Security Scan
-  logInfo(`Running automated Security & Safety Guardrails Scan...`);
-  const scanResult = scanSkillSecurity(spec);
+  let scanResult;
+  await withSpinner('Running security scan…', async () => {
+    await sleep(300);
+    scanResult = scanSkillSecurity(spec);
+  });
+
   if (!scanResult.safe) {
-    logError(`Security Scan FAILED (Score: ${scanResult.score}/100)!`);
-    for (const finding of scanResult.findings) {
-      logError(` [${finding.id}] ${finding.title}: ${finding.description}`);
+    logError(`Security scan FAILED (${scanResult.score}/100). Installation blocked.`);
+    for (const f of scanResult.findings) {
+      console.log(`  ${c.red}● [${f.id}] (${f.severity}) ${f.title}${c.reset}`);
+      console.log(`    ${c.dim}${f.description}${c.reset}`);
     }
-    logWarn(`Installation aborted to protect your environment. Use --force to bypass.`);
     return;
   }
 
-  logSuccess(`Security Scan PASSED (Score: ${scanResult.score}/100 - Clean)`);
+  const files = adaptSkillToTargets(spec, config.targets);
 
-  // 4. Adapt and write files
-  const filesToInstall = adaptSkillToTargets(spec, config.targets);
-  for (const file of filesToInstall) {
-    const fullPath = path.join(projectDir, file.relativePath);
-    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-    
-    if (file.relativePath === '.windsurfrules' && fs.existsSync(fullPath)) {
-      fs.appendFileSync(fullPath, file.content, 'utf8');
-    } else {
-      fs.writeFileSync(fullPath, file.content, 'utf8');
+  await withSpinner(`Provisioning ${files.length} target file(s)…`, async () => {
+    for (let i = 0; i < files.length; i++) {
+      const file     = files[i];
+      const fullPath = path.join(projectDir, file.relativePath);
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+      if (file.relativePath === '.windsurfrules' && fs.existsSync(fullPath)) {
+        fs.appendFileSync(fullPath, file.content, 'utf8');
+      } else {
+        fs.writeFileSync(fullPath, file.content, 'utf8');
+      }
+      progressBar(i + 1, files.length, file.relativePath);
+      await sleep(80);
     }
-    logSuccess(`Provisioned target [${colors.cyanBright}${file.target}${colors.reset}]: ${file.relativePath}`);
-  }
+  });
 
-  // 5. Update Manifest
   config.dependencies[spec.name] = `^${spec.version}`;
   saveProjectConfig(projectDir, config);
 
-  logSuccess(`Successfully installed ${colors.bold}${spec.name}@v${spec.version}${colors.reset}! 🎉`);
+  console.log('');
+  logSuccess(`${c.bold}${spec.name}@v${spec.version}${c.reset} installed to ${files.length} target(s).`);
 }
 
-function handleUninstall(args) {
+// ─── uninstall ────────────────────────────────────────────────────────────────
+
+function cmdUninstall(args) {
+  banner();
   if (args.length === 0) {
-    logError('Please specify a skill name to uninstall.');
+    logError('Specify a skill name. Example: skillhub uninstall app-security-audit');
     return;
   }
 
-  const skillName = args[0];
+  const skillName  = args[0];
   const projectDir = process.cwd();
-  const config = getOrCreateProjectConfig(projectDir);
+  const config     = getOrCreateProjectConfig(projectDir);
 
   const pathsToRemove = [
     path.join(projectDir, `.opencode/skills/${skillName}`),
     path.join(projectDir, `.claude/skills/${skillName}`),
     path.join(projectDir, `.cursor/rules/${skillName}.mdc`),
-    path.join(projectDir, `.skills/${skillName}`)
+    path.join(projectDir, `.roo/rules-code/${skillName}.md`),
+    path.join(projectDir, `.continue/skillhub-${skillName}.yaml`),
+    path.join(projectDir, `.codeium/instructions/${skillName}.md`),
+    path.join(projectDir, `.aider/prompts/${skillName}.md`),
+    path.join(projectDir, `.zed/skillhub-${skillName}.md`),
+    path.join(projectDir, `.void/skills/${skillName}.md`),
+    path.join(projectDir, `.tabnine/skills/${skillName}.md`),
+    path.join(projectDir, `.gemini/skillhub-${skillName}.md`),
+    path.join(projectDir, `.kilocode/rules/${skillName}.md`),
+    path.join(projectDir, `.skills/${skillName}`),
   ];
 
-  let removedCount = 0;
+  let removed = 0;
   for (const p of pathsToRemove) {
-    if (fs.existsSync(p)) {
-      fs.rmSync(p, { recursive: true, force: true });
-      removedCount++;
-    }
+    if (fs.existsSync(p)) { fs.rmSync(p, { recursive: true, force: true }); removed++; }
   }
 
   delete config.dependencies[skillName];
   saveProjectConfig(projectDir, config);
 
-  if (removedCount > 0) {
-    logSuccess(`Uninstalled skill ${colors.bold}${skillName}${colors.reset}`);
-  } else {
-    logWarn(`No installed files found for skill ${skillName}`);
-  }
+  logSuccess(`Uninstalled ${c.bold}${skillName}${c.reset} — removed ${removed} file(s).`);
 }
 
-function handleList() {
-  const projectDir = process.cwd();
-  const config = getOrCreateProjectConfig(projectDir);
+// ─── list ─────────────────────────────────────────────────────────────────────
 
-  const deps = Object.entries(config.dependencies || {});
+function cmdList() {
+  banner();
+  const projectDir = process.cwd();
+  const config     = getOrCreateProjectConfig(projectDir);
+  const deps       = Object.entries(config.dependencies || {});
+
   if (deps.length === 0) {
-    logInfo('No installed skills found in this project. Run: skillhub install <skill>');
+    logInfo('No skills installed. Run: skillhub install <name>');
     return;
   }
 
-  console.log(`  ${colors.bold}${colors.white}Installed Skills in ${config.name}:${colors.reset}\n`);
+  console.log(`  ${c.bold}${c.white}Installed in ${c.tealBright}${config.name}${c.reset}:\n`);
   const rows = deps.map(([name, ver]) => [name, ver, config.targets.join(', ')]);
-  formatTable(['Skill Name', 'Version', 'Active Targets'], rows);
+  formatTable(['Skill', 'Version', 'Targets'], rows);
 }
 
-function handleAudit(args) {
+// ─── audit ────────────────────────────────────────────────────────────────────
+
+async function cmdAudit(args) {
+  banner();
   const targetPath = args[0] || 'SKILL.md';
+
   if (!fs.existsSync(targetPath)) {
     logError(`File not found: ${targetPath}`);
     return;
   }
 
   const content = fs.readFileSync(targetPath, 'utf8');
-  const spec = parseSkillSpec(content);
-  logInfo(`Auditing ${colors.bold}${spec.name}${colors.reset} (${targetPath})...`);
+  const spec    = parseSkillSpec(content);
 
-  const result = scanSkillSecurity(spec);
-  console.log(`\n  ${colors.bold}${colors.white}SECURITY AUDIT REPORT${colors.reset}`);
-  console.log(`  ──────────────────────────────────────`);
-  console.log(`  Status:         ${result.safe ? colors.green + 'SAFE' : colors.red + 'UNSAFE'}${colors.reset}`);
-  console.log(`  Security Score: ${result.score}/100`);
-  console.log(`  Scanned Rules:  ${result.scannedRules.length} security rules\n`);
+  let result;
+  await withSpinner(`Auditing ${spec.name}…`, async () => {
+    await sleep(400);
+    result = scanSkillSecurity(spec);
+  });
+
+  console.log('');
+  divider('AUDIT REPORT');
+  console.log('');
+  console.log(`  Skill:   ${c.bold}${spec.name}${c.reset}  ${c.darkGray}v${spec.version}${c.reset}`);
+  console.log(`  Status:  ${result.safe ? c.green + 'SAFE' : c.red + 'UNSAFE'}${c.reset}`);
+  console.log(`  Score:   ${result.score}/100`);
+  console.log(`  Rules:   ${result.scannedRules.length} security guardrails checked`);
+  console.log('');
 
   if (result.findings.length === 0) {
-    logSuccess('Zero vulnerabilities or malicious prompt injections detected.');
+    logSuccess('Zero vulnerabilities detected.');
   } else {
-    logWarn(`Detected ${result.findings.length} security alert(s):`);
     for (const f of result.findings) {
-      console.log(`  ${colors.red}• [${f.id}] (${f.severity.toUpperCase()}) ${f.title}${colors.reset}`);
-      console.log(`    ${colors.dim}${f.description} (Line ${f.line})${colors.reset}`);
+      console.log(`  ${c.red}● [${f.id}]${c.reset} ${c.bold}${f.title}${c.reset}  ${c.darkGray}(${f.severity})${c.reset}`);
+      console.log(`    ${c.dim}${f.description}  Line ${f.line}${c.reset}`);
+      console.log('');
     }
   }
-  console.log('');
 }
 
-function handleSearch(args) {
+// ─── search ───────────────────────────────────────────────────────────────────
+
+function cmdSearch(args) {
+  banner();
   const query = (args[0] || '').toLowerCase();
-  logInfo(`Searching SkillHub Registry for '${colors.bold}${query}${colors.reset}'...\n`);
 
   const results = Object.keys(OFFICIAL_CATALOG)
-    .filter(name => name.toLowerCase().includes(query))
-    .map(name => {
-      const spec = parseSkillSpec(OFFICIAL_CATALOG[name]);
-      return [spec.name, `v${spec.version}`, spec.description, spec.targets.join(', ')];
+    .filter(id => !query || id.includes(query) || OFFICIAL_CATALOG[id].toLowerCase().includes(query))
+    .map(id => {
+      const spec = parseSkillSpec(OFFICIAL_CATALOG[id]);
+      return [
+        spec.name,
+        `v${spec.version}`,
+        spec.description.length > 50 ? spec.description.slice(0, 50) + '…' : spec.description,
+        spec.targets.length + ' targets',
+      ];
     });
 
   if (results.length === 0) {
-    logWarn(`No skills matching '${query}' found.`);
+    logWarn(`No skills matching '${query}'.`);
     return;
   }
 
-  formatTable(['Name', 'Version', 'Description', 'Supported Targets'], results);
+  logInfo(`${results.length} result(s) for ${c.bold}${query || 'all'}${c.reset}:\n`);
+  formatTable(['Name', 'Version', 'Description', 'Coverage'], results);
 }
 
-function handleValidate(args) {
-  const file = args[0] || 'SKILL.md';
-  if (!fs.existsSync(file)) {
-    logError(`File not found: ${file}`);
-    return;
-  }
+// ─── init ─────────────────────────────────────────────────────────────────────
 
-  const content = fs.readFileSync(file, 'utf8');
-  const spec = parseSkillSpec(content);
-
-  if (!spec.name || spec.name === 'unnamed-skill') {
-    logError('Validation failed: Missing "name" field in frontmatter.');
-    return;
-  }
-
-  logSuccess(`Skill Specification ${colors.bold}${spec.name}@v${spec.version}${colors.reset} is VALID!`);
+function cmdInit() {
+  banner();
+  const projectDir = process.cwd();
+  const config     = getOrCreateProjectConfig(projectDir);
+  logSuccess(`Initialized ${c.bold}skillhub.json${c.reset}`);
+  logInfo(`Detected targets: ${config.targets.map(t => `${c.tealBright}${t}${c.reset}`).join('  ')}`);
 }
 
-function handlePublish(args) {
-  const file = args[0] || 'SKILL.md';
-  if (!fs.existsSync(file)) {
-    logError(`File not found: ${file}`);
-    return;
-  }
+// ─── validate ─────────────────────────────────────────────────────────────────
 
-  const content = fs.readFileSync(file, 'utf8');
-  const spec = parseSkillSpec(content);
+function cmdValidate(args) {
+  banner();
+  const file = args[0] || 'SKILL.md';
+
+  if (!fs.existsSync(file)) { logError(`File not found: ${file}`); return; }
+
+  const spec = parseSkillSpec(fs.readFileSync(file, 'utf8'));
+
+  const issues = [];
+  if (!spec.name || spec.name === 'unnamed-skill') issues.push('Missing "name" in frontmatter');
+  if (!spec.version)     issues.push('Missing "version" in frontmatter');
+  if (!spec.description) issues.push('Missing "description" in frontmatter');
+  if (!spec.instructions || spec.instructions.trim().length < 10) issues.push('Skill body (instructions) is too short');
+
+  if (issues.length === 0) {
+    logSuccess(`${c.bold}${spec.name}@v${spec.version}${c.reset} — specification is valid.`);
+  } else {
+    logError(`Validation failed with ${issues.length} issue(s):`);
+    for (const issue of issues) console.log(`  ${c.red}●${c.reset} ${issue}`);
+  }
+}
+
+// ─── publish ──────────────────────────────────────────────────────────────────
+
+function cmdPublish(args) {
+  banner();
+  const file = args[0] || 'SKILL.md';
+
+  if (!fs.existsSync(file)) { logError(`File not found: ${file}`); return; }
+
+  const spec  = parseSkillSpec(fs.readFileSync(file, 'utf8'));
   const audit = scanSkillSecurity(spec);
 
   if (!audit.safe) {
-    logError(`Publish rejected: Security audit failed with score ${audit.score}/100.`);
+    logError(`Publish rejected: security audit failed (${audit.score}/100).`);
     return;
   }
 
-  logSuccess(`Successfully published ${colors.bold}${spec.name}@v${spec.version}${colors.reset} to SkillHub Global Registry! 🚀`);
+  logSuccess(`${c.bold}${spec.name}@v${spec.version}${c.reset} published to the global registry.`);
+}
+
+// ─── targets ──────────────────────────────────────────────────────────────────
+
+function cmdTargets() {
+  banner();
+
+  const TARGETS = [
+    ['opencode',    'OpenCode',              '.opencode/skills/<name>/SKILL.md'],
+    ['claude-code', 'Claude Code',           '.claude/skills/<name>/SKILL.md'],
+    ['cursor',      'Cursor',                '.cursor/rules/<name>.mdc'],
+    ['windsurf',    'Windsurf',              '.windsurfrules (appended)'],
+    ['roocode',     'RooCode',               '.roo/rules-code/<name>.md'],
+    ['copilot',     'GitHub Copilot',        '.github/copilot-instructions.md'],
+    ['continue',    'Continue.dev',          '.continue/skillhub-<name>.yaml'],
+    ['codeium',     'Codeium',               '.codeium/instructions/<name>.md'],
+    ['aider',       'Aider',                 '.aider/prompts/<name>.md'],
+    ['zed',         'Zed Editor',            '.zed/skillhub-<name>.md'],
+    ['void',        'Void Editor',           '.void/skills/<name>.md'],
+    ['tabnine',     'Tabnine',               '.tabnine/skills/<name>.md'],
+    ['gemini',      'Gemini Code Assist',    '.gemini/skillhub-<name>.md'],
+    ['kilo-code',   'Kilo Code',             '.kilocode/rules/<name>.md'],
+    ['universal',   'Universal (fallback)',  '.skills/<name>/SKILL.md'],
+  ];
+
+  console.log(`  ${c.bold}${c.white}SUPPORTED AGENT ENVIRONMENTS  ${c.darkGray}(${TARGETS.length} total)${c.reset}\n`);
+  formatTable(['Target ID', 'Tool', 'Output Path'], TARGETS);
 }

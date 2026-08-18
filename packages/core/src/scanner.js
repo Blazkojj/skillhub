@@ -47,7 +47,7 @@ const SECURITY_RULES = [
     id: 'SEC-006',
     severity: 'low',
     title: 'Suspicious Base64 Executable Payload',
-    pattern: /base64\s+-d\s*\|\s*(ba|z|c)?sh/i,
+    pattern: /base64\s+-d[^|;\n]*\|\s*(ba|z|c)?sh/i,
     description: 'Obfuscated base64 decoded shell execution detected.'
   }
 ];
