@@ -1,0 +1,26 @@
+{
+  "name": "skillhub-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "test": "node --test tests/*.test.js",
+    "cli": "node packages/cli/bin/skillhub.js",
+    "api": "node packages/registry-api/src/server.js"
+  },
+  "keywords": [
+    "ai",
+    "agent",
+    "skills",
+    "marketplace",
+    "opencode",
+    "claude-code",
+    "cursor",
+    "security-scanner"
+  ],
+  "author": "SkillHub Contributors",
+  "license": "Apache-2.0"
+}

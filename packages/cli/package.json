@@ -1,0 +1,13 @@
+{
+  "name": "@skillhub/cli",
+  "version": "1.0.0",
+  "description": "Universal Skill Manager CLI for AI Agents (Claude Code, OpenCode, Cursor, Windsurf)",
+  "bin": {
+    "skillhub": "./bin/skillhub.js"
+  },
+  "type": "module",
+  "dependencies": {
+    "@skillhub/core": "1.0.0"
+  },
+  "license": "Apache-2.0"
+}

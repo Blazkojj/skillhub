@@ -1,0 +1,11 @@
+{
+  "name": "@skillhub/core",
+  "version": "1.0.0",
+  "description": "Core engine for SkillHub: Universal Skill Spec parser, agent adapters, security scanner, and dependency resolver.",
+  "main": "./dist/index.js",
+  "type": "module",
+  "scripts": {
+    "build": "tsc"
+  },
+  "license": "Apache-2.0"
+}

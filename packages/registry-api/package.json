@@ -1,0 +1,14 @@
+{
+  "name": "@skillhub/registry-api",
+  "version": "1.0.0",
+  "description": "SkillHub Global Package Registry Server and Security Audit API",
+  "main": "./src/server.js",
+  "type": "module",
+  "dependencies": {
+    "@skillhub/core": "1.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "license": "Apache-2.0"
+}
