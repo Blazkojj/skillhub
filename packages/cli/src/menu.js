@@ -3,8 +3,8 @@ import path from 'node:path';
 import {
   c, clearScreen, cursor, sleep,
   withSpinner, progressBar,
-  selectMenu, checkboxMenu, textInput, pressEnter,
-  skillCard, divider, logSuccess, logError, logWarn, logInfo
+  selectMenu, livePreviewCatalog, checkboxMenu, textInput, pressEnter,
+  divider, logSuccess, logError, logWarn, logInfo
 } from './ui.js';
 import {
   parseSkillSpec,
@@ -16,7 +16,7 @@ import {
 } from '../../core/src/index.js';
 import { OFFICIAL_CATALOG } from '../../registry-api/src/catalog.js';
 
-// ─── Environment Target Descriptions for Selection Menu ────────────────────────
+// ─── Environment Target Descriptions ──────────────────────────────────────────
 
 const TARGET_DESCRIPTIONS = {
   'opencode':    'OpenCode Agent (.opencode/skills/<name>/SKILL.md)',
@@ -75,16 +75,16 @@ function renderStatusBar() {
   divider();
 }
 
-// ─── Main Interactive Menu Loop ───────────────────────────────────────────────
+// ─── Main Interactive Menu ────────────────────────────────────────────────────
 
 const MAIN_MENU = [
-  { label: 'Browse & Install Skills by Category', description: 'Explore 30+ skills across Frontend, Backend, Security, DevOps, etc.' },
-  { label: 'List Installed Skills',               description: 'View active skills in this project and their file paths' },
-  { label: 'Audit SKILL.md Security',            description: 'Scan any skill for prompt injections, RCE, and leaked keys' },
-  { label: 'Configure Target AI Environments',    description: 'Select which agents (Claude Code, OpenCode, Cursor, etc.) to target' },
+  { label: 'Browse Skills Catalog',            description: 'Live 2-pane browser across 38+ verified skills' },
+  { label: 'List Installed Skills',            description: 'View active skills in this project and their file paths' },
+  { label: 'Audit SKILL.md Security',         description: 'Scan any skill for prompt injections, RCE, and leaked keys' },
+  { label: 'Configure Target AI Environments', description: 'Select which agents (Claude Code, OpenCode, Cursor, etc.) to target' },
   { label: 'Initialize Manifest (skillhub.json)', description: 'Auto-detect AI environments and create project manifest' },
-  { label: 'Uninstall Skill',                     description: 'Remove a skill and clean up provisioned target files' },
-  { label: 'Exit',                                description: '' },
+  { label: 'Uninstall Skill',                  description: 'Remove a skill and clean up provisioned target files' },
+  { label: 'Exit',                             description: '' },
 ];
 
 export async function launchInteractiveMenu() {
@@ -103,7 +103,7 @@ export async function launchInteractiveMenu() {
       process.exit(0);
     }
 
-    if (choice === 0) await screenCategoryBrowser();
+    if (choice === 0) await screenLiveBrowser();
     if (choice === 1) await screenList();
     if (choice === 2) await screenAudit();
     if (choice === 3) await screenConfigureTargets();
@@ -112,122 +112,39 @@ export async function launchInteractiveMenu() {
   }
 }
 
-// ─── Screen: Category Browser ────────────────────────────────────────────────
+// ─── Screen: Live 2-Pane Split Browser ────────────────────────────────────────
 
-async function screenCategoryBrowser() {
-  // Parse all catalog entries
+async function screenLiveBrowser() {
   const allEntries = Object.entries(OFFICIAL_CATALOG).map(([id, raw]) => ({
     id,
     spec: parseSkillSpec(raw),
   }));
 
-  // Group by category
-  const categories = {};
-  for (const entry of allEntries) {
-    const cat = entry.spec.category || 'General';
-    if (!categories[cat]) categories[cat] = [];
-    categories[cat].push(entry);
-  }
-
-  const categoryNames = Object.keys(categories);
+  const categorySet = new Set(allEntries.map(e => e.spec.category || 'General'));
+  const categories = Array.from(categorySet);
 
   while (true) {
-    const menuItems = categoryNames.map(name => ({
-      label: name,
-      tag: `${categories[name].length} skills`,
-      description: `Browse ${categories[name].map(e => e.spec.name).slice(0, 3).join(', ')}…`
-    }));
-    menuItems.push({ label: '← Back to Main Menu', description: '' });
-
-    const choice = await selectMenu(menuItems, {
-      title: 'EXPLORE SKILLS BY CATEGORY',
+    const result = await livePreviewCatalog(allEntries, categories, {
       renderHeader: () => {
         renderHeader();
         renderStatusBar();
       }
     });
 
-    if (choice === -1 || choice === categoryNames.length) return;
+    if (result.action === 'back' || !result.skill) return;
 
-    const selectedCat = categoryNames[choice];
-    await screenSkillList(selectedCat, categories[selectedCat]);
-  }
-}
-
-// ─── Screen: Skill List in Category ──────────────────────────────────────────
-
-async function screenSkillList(categoryName, entries) {
-  while (true) {
-    const menuItems = entries.map(e => ({
-      label: e.spec.name,
-      tag: `v${e.spec.version}`,
-      description: e.spec.description
-    }));
-    menuItems.push({ label: '← Back to categories', description: '' });
-
-    const choice = await selectMenu(menuItems, {
-      title: `${categoryName.toUpperCase()} SKILLS (${entries.length} AVAILABLE)`,
-      renderHeader: () => {
-        renderHeader();
-        renderStatusBar();
-      }
-    });
-
-    if (choice === -1 || choice === entries.length) return;
-
-    await screenSkillDetail(entries[choice]);
-  }
-}
-
-// ─── Screen: Detailed Skill View & Install Action ─────────────────────────────
-
-async function screenSkillDetail(entry) {
-  const spec = entry.spec;
-
-  while (true) {
-    clearScreen();
-    renderHeader();
-    renderStatusBar();
-    console.log('');
-
-    divider(`SKILL DETAILS: ${spec.name.toUpperCase()}`);
-    console.log('');
-    skillCard(spec);
-
-    // Show preview of instruction responsibilities
-    console.log(`  ${c.bold}${c.white}KEY RESPONSIBILITIES & RULES:${c.reset}`);
-    const lines = spec.instructions.split('\n')
-      .filter(l => l.trim().startsWith('1.') || l.trim().startsWith('2.') || l.trim().startsWith('3.') || l.trim().startsWith('4.') || l.trim().startsWith('5.'))
-      .slice(0, 5);
-
-    for (const l of lines) {
-      console.log(`    ${c.gray}${l.trim()}${c.reset}`);
-    }
-    console.log('');
-
-    const options = [
-      { label: `Install ${spec.name}`, description: 'Choose target environments (Claude Code, OpenCode, Cursor...) & install' },
-      { label: '← Back to list', description: '' },
-    ];
-
-    const choice = await selectMenu(options, { title: 'WHAT WOULD YOU LIKE TO DO?' });
-
-    if (choice === 0) {
-      const installed = await chooseTargetsAndInstall(entry.id, spec);
-      if (installed) return;
-    } else {
-      return;
+    if (result.action === 'install' && result.skill) {
+      await chooseTargetsAndInstall(result.skill.id, result.skill.spec);
     }
   }
 }
 
-// ─── Interactive Target Selection Before Install ─────────────────────────────
+// ─── Target Selection Modal Before Install ───────────────────────────────────
 
 async function chooseTargetsAndInstall(skillId, spec) {
   const projectDir = process.cwd();
   const config     = getOrCreateProjectConfig(projectDir);
 
-  // Pre-select targets from config, or default to opencode + claude-code + cursor
   const defaultSelected = config.targets.length ? config.targets : ['opencode', 'claude-code', 'cursor'];
 
   const items = ALL_TARGETS.map(t => ({
@@ -237,7 +154,7 @@ async function chooseTargetsAndInstall(skillId, spec) {
   }));
 
   const selectedTargets = await checkboxMenu(items, {
-    title: `CHOOSE AGENT TARGETS FOR ${spec.name.toUpperCase()}`,
+    title: `SELECT TARGET AGENTS FOR ${spec.name.toUpperCase()}`,
     selectedIds: defaultSelected,
     renderHeader: () => {
       renderHeader();
@@ -251,7 +168,6 @@ async function chooseTargetsAndInstall(skillId, spec) {
     return false;
   }
 
-  // Update project config with selected targets
   config.targets = selectedTargets;
   saveProjectConfig(projectDir, config);
 
@@ -273,7 +189,7 @@ async function screenList() {
 
   if (deps.length === 0) {
     logWarn('No skills installed in this project yet.');
-    logInfo('Use "Browse & Install Skills" to discover and add skills.');
+    logInfo('Use "Browse Skills Catalog" to discover and add skills.');
   } else {
     for (const [name, ver] of deps) {
       console.log(`  ${c.green}✔${c.reset} ${c.bold}${c.white}${name}${c.reset}  ${c.tealBright}${ver}${c.reset}  ${c.darkGray}(Targets: ${config.targets.join(', ') || 'default'})${c.reset}`);

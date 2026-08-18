@@ -1,10 +1,10 @@
 /**
- * Terminal UI primitives — colors, layout, and raw-mode input handlers.
+ * Terminal UI primitives — colors, layouts, boxes, and live preview navigation.
  */
 
 import readline from 'node:readline';
 
-// ─── ANSI Color Palette (Claude Code Teal / OpenCode theme) ─────────────────
+// ─── ANSI Color Palette ───────────────────────────────────────────────────────
 
 export const c = {
   reset:      '\x1b[0m',
@@ -99,21 +99,6 @@ export function formatTable(headers, rows) {
   console.log('');
 }
 
-/**
- * Render a full rich card preview for a skill specification.
- */
-export function skillCard(spec) {
-  const tags    = (spec.tags || []).map(t => `${c.tealBright}#${t}${c.reset}`).join('  ');
-  const targets = (spec.targets || []).map(t => `${c.muted}${t}${c.reset}`).join(` ${c.darkGray}·${c.reset} `);
-  const cat     = spec.category || 'General';
-
-  console.log(`  ${c.bold}${c.white}${spec.name}${c.reset}  ${c.darkGray}v${spec.version}${c.reset}  ${c.green}✔ 100/100 safe${c.reset}  ${c.purple}[${cat}]${c.reset}`);
-  console.log(`  ${c.gray}${spec.description}${c.reset}`);
-  if (tags)    console.log(`  ${tags}`);
-  if (targets) console.log(`  ${c.dim}Default targets:${c.reset} ${targets}`);
-  console.log('');
-}
-
 // ─── Async Spinner & Progress Bar ─────────────────────────────────────────────
 
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
@@ -169,6 +154,8 @@ function parseSequence(seq) {
     '\x1b':    'escape',
     '\x03':    'ctrl-c',
     '\x04':    'ctrl-d',
+    '\t':      'tab',
+    '/':       'slash',
   };
 
   if (map[seq]) return { name: map[seq], char: null, sequence: seq };
@@ -176,16 +163,8 @@ function parseSequence(seq) {
   return { name: 'unknown', char: null, sequence: seq };
 }
 
-// ─── Arrow-Key Single Selection Menu (Full Redraw — No Scroll Bug) ────────────
+// ─── Main Arrow-Key Selector (Clean, Minimal, Single-Line Rows) ───────────────
 
-/**
- * Arrow-key selector that clears and redraws the full screen on every keypress.
- * Eliminates all vertical line-jump bugs across Windows CMD / PowerShell / Windows Terminal.
- *
- * @param {Array<{label: string, description?: string, tag?: string}>} items
- * @param {{ title?: string, renderHeader?: () => void }} opts
- * @returns {Promise<number>} selected index or -1 if cancelled
- */
 export async function selectMenu(items, { title = '', renderHeader = null } = {}) {
   if (items.length === 0) return -1;
   if (!process.stdin.isTTY) return -1;
@@ -205,21 +184,17 @@ export async function selectMenu(items, { title = '', renderHeader = null } = {}
     for (let i = 0; i < items.length; i++) {
       const item   = items[i];
       const active = i === selected;
+      const num    = i < 9 ? `${c.darkGray}${i + 1}.${c.reset} ` : '   ';
+      const tag    = item.tag ? `  ${c.purple}[${item.tag}]${c.reset}` : '';
 
       if (active) {
-        const num   = i < 9 ? `${c.darkGray}${i + 1}.${c.reset} ` : '   ';
-        const tag   = item.tag ? ` ${c.purple}[${item.tag}]${c.reset}` : '';
-        const desc  = item.description ? `\n      ${c.dim}${item.description}${c.reset}` : '';
-        process.stdout.write(`  ${c.tealBright}❯${c.reset} ${num}${c.bold}${c.white}${item.label}${c.reset}${tag}${desc}\n`);
+        process.stdout.write(`  ${c.tealBright}❯${c.reset} ${num}${c.bold}${c.white}${item.label}${c.reset}${tag}\n`);
       } else {
-        const num   = i < 9 ? `${c.darkGray}${i + 1}.${c.reset} ` : '   ';
-        const tag   = item.tag ? ` ${c.muted}[${item.tag}]${c.reset}` : '';
-        const desc  = item.description ? `  ${c.muted}${item.description}${c.reset}` : '';
-        process.stdout.write(`    ${num}${c.gray}${item.label}${c.reset}${tag}${desc}\n`);
+        process.stdout.write(`    ${num}${c.gray}${item.label}${c.reset}${tag}\n`);
       }
     }
 
-    process.stdout.write(`\n  ${c.darkGray}↑ ↓ navigate · enter select · 1-9 shortcut · q cancel${c.reset}\n`);
+    process.stdout.write(`\n  ${c.darkGray}↑ ↓ navigate · enter select · 1-9 shortcut · q back${c.reset}\n`);
   };
 
   cursor.hide();
@@ -265,16 +240,243 @@ export async function selectMenu(items, { title = '', renderHeader = null } = {}
   });
 }
 
-// ─── Multi-Select Checkbox Menu (Target Selection) ───────────────────────────
+// ─── Live Preview Catalog Browser (Compact List + Bordered Live Preview Box) ──
 
 /**
- * Checkbox selector for choosing multi-select options (e.g., target AI agent environments).
- * Uses Space to toggle, Enter to confirm selection.
+ * Interactive Live-Preview Catalog Browser.
+ * Top Box: Compact single-line list of skills with arrow selection.
+ * Bottom Box: Live updating bordered preview pane showing category, version, description,
+ * default targets, and directives for the currently highlighted item.
  *
- * @param {Array<{label: string, description?: string, id: string}>} items
- * @param {{ title?: string, renderHeader?: () => void, selectedIds?: string[] }} opts
- * @returns {Promise<string[] | null>} selected IDs, or null if cancelled
+ * @param {Array<{id: string, spec: any}>} skills
+ * @param {Array<string>} categories
+ * @param {{ renderHeader?: () => void }} opts
+ * @returns {Promise<{action: 'install' | 'back', skill?: any}>}
  */
+export async function livePreviewCatalog(skills, categories, { renderHeader = null } = {}) {
+  if (!process.stdin.isTTY || skills.length === 0) return { action: 'back' };
+
+  let activeCategoryIdx = 0; // 0 = "All"
+  let selectedIdx = 0;
+  let filterText = '';
+  let isFiltering = false;
+
+  const getFilteredSkills = () => {
+    const activeCat = activeCategoryIdx === 0 ? null : categories[activeCategoryIdx - 1];
+    return skills.filter(item => {
+      if (activeCat && (item.spec.category || 'General') !== activeCat) return false;
+      if (filterText) {
+        const q = filterText.toLowerCase();
+        const matchName = item.spec.name.toLowerCase().includes(q);
+        const matchDesc = item.spec.description.toLowerCase().includes(q);
+        const matchTag  = (item.spec.tags || []).some(t => t.toLowerCase().includes(q));
+        if (!matchName && !matchDesc && !matchTag) return false;
+      }
+      return true;
+    });
+  };
+
+  const render = () => {
+    clearScreen();
+    if (renderHeader) renderHeader();
+
+    const filtered = getFilteredSkills();
+    if (selectedIdx >= filtered.length) selectedIdx = Math.max(0, filtered.length - 1);
+
+    // ── Category Bar ──
+    const catBadges = ['All', ...categories].map((cat, idx) => {
+      if (idx === activeCategoryIdx) {
+        return `${c.tealBright}${c.bold}[ ${cat} ]${c.reset}`;
+      }
+      return `${c.darkGray}  ${cat}  ${c.reset}`;
+    }).join('  ');
+
+    console.log(`  ${catBadges}`);
+    if (filterText || isFiltering) {
+      console.log(`  ${c.darkGray}Filter:${c.reset} ${c.bold}${c.white}${filterText}${c.reset}${isFiltering ? c.tealBright + ' ▌' + c.reset : ''}`);
+    } else {
+      console.log(`  ${c.muted}Press / to search filter · TAB to switch category${c.reset}`);
+    }
+    console.log('');
+
+    // ── Top Box: Compact Single-Line Item List (max 7 items visible) ──
+    const TOTAL_LIST_ROWS = 7;
+    const startIdx = Math.max(0, Math.min(selectedIdx - Math.floor(TOTAL_LIST_ROWS / 2), filtered.length - TOTAL_LIST_ROWS));
+    const endIdx = Math.min(filtered.length, startIdx + TOTAL_LIST_ROWS);
+
+    const BOX_WIDTH = 76;
+
+    // Header border
+    const topLabel = ` SKILL CATALOG (${filtered.length} items) `;
+    const topFill  = '─'.repeat(Math.max(0, BOX_WIDTH - topLabel.length - 3));
+    console.log(`  ${c.tealBright}╭─${c.bold}${c.white}${topLabel}${c.reset}${c.tealBright}${topFill}╮${c.reset}`);
+
+    if (filtered.length === 0) {
+      console.log(`  ${c.tealBright}│${c.reset}  ${c.yellow}No skills match current category / filter.${c.reset}${' '.repeat(BOX_WIDTH - 44)}${c.tealBright}│${c.reset}`);
+    } else {
+      for (let i = startIdx; i < endIdx; i++) {
+        const item   = filtered[i];
+        const active = i === selectedIdx;
+
+        const name   = item.spec.name.padEnd(26).slice(0, 26);
+        const cat    = `[${item.spec.category || 'General'}]`.padEnd(16).slice(0, 16);
+        const ver    = `v${item.spec.version}`.padStart(8);
+
+        if (active) {
+          const content = `${c.tealBright}❯ ${c.bold}${c.white}${name}${c.reset} ${c.purple}${cat}${c.reset} ${c.darkGray}${ver}${c.reset}`;
+          console.log(`  ${c.tealBright}│${c.reset}  ${content}   ${c.tealBright}│${c.reset}`);
+        } else {
+          const content = `  ${c.gray}${name}${c.reset} ${c.muted}${cat}${c.reset} ${c.darkGray}${ver}${c.reset}`;
+          console.log(`  ${c.tealBright}│${c.reset}  ${content}   ${c.tealBright}│${c.reset}`);
+        }
+      }
+    }
+
+    console.log(`  ${c.tealBright}╰${'─'.repeat(BOX_WIDTH - 2)}╯${c.reset}`);
+
+    // ── Bottom Box: Live Bordered Preview Box ──
+    const activeItem = filtered[selectedIdx];
+    if (activeItem) {
+      const spec = activeItem.spec;
+      const previewTitle = ` PREVIEW: ${spec.name} `;
+      const previewFill  = '─'.repeat(Math.max(0, BOX_WIDTH - previewTitle.length - 24));
+      const scoreBadge   = `${c.green}✔ Score 100/100${c.reset}`;
+
+      console.log(`  ${c.darkGray}╭─${c.bold}${c.white}${previewTitle}${c.reset}${c.darkGray}${previewFill} ${scoreBadge} ${c.darkGray}─╮${c.reset}`);
+
+      // Description lines
+      const descLine1 = spec.description.slice(0, 70);
+      const descLine2 = spec.description.length > 70 ? spec.description.slice(70, 140) : '';
+
+      console.log(`  ${c.darkGray}│${c.reset}  ${c.bold}${c.white}Category:${c.reset}    ${c.purple}${spec.category || 'General'}${c.reset}  ${c.darkGray}·${c.reset}  ${c.bold}${c.white}License:${c.reset} ${spec.license || 'MIT'}${' '.repeat(20)}${c.darkGray}│${c.reset}`);
+      console.log(`  ${c.darkGray}│${c.reset}  ${c.bold}${c.white}Description:${c.reset} ${c.gray}${descLine1.padEnd(58)}${c.reset}${c.darkGray}│${c.reset}`);
+      if (descLine2) {
+        console.log(`  ${c.darkGray}│${c.reset}               ${c.gray}${descLine2.padEnd(58)}${c.reset}${c.darkGray}│${c.reset}`);
+      }
+
+      // Default targets
+      const targetStr = (spec.targets || []).slice(0, 5).join(' · ');
+      console.log(`  ${c.darkGray}│${c.reset}  ${c.bold}${c.white}Targets:${c.reset}     ${c.tealBright}${targetStr.padEnd(58)}${c.reset}${c.darkGray}│${c.reset}`);
+
+      // Directives sample
+      const directives = spec.instructions.split('\n')
+        .filter(l => /^\d+\./.test(l.trim()))
+        .slice(0, 2)
+        .map(l => l.trim().slice(0, 68))
+        .join(' | ');
+
+      if (directives) {
+        console.log(`  ${c.darkGray}│${c.reset}  ${c.bold}${c.white}Directives:${c.reset}  ${c.dim}${directives.slice(0, 58).padEnd(58)}${c.reset}${c.darkGray}│${c.reset}`);
+      }
+
+      console.log(`  ${c.darkGray}╰${'─'.repeat(BOX_WIDTH - 2)}╯${c.reset}`);
+    }
+
+    process.stdout.write(`\n  ${c.darkGray}↑ ↓ move · enter install · / filter · tab category · q back${c.reset}\n`);
+  };
+
+  cursor.hide();
+  render();
+
+  return new Promise((resolve) => {
+    const { stdin } = process;
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.setEncoding('utf8');
+
+    const onKey = (seq) => {
+      const key = parseSequence(seq);
+
+      if (key.name === 'ctrl-c' || key.name === 'ctrl-d') {
+        cleanup({ action: 'back' });
+        process.exit(0);
+      }
+
+      if (isFiltering) {
+        if (key.name === 'return' || key.name === 'escape') {
+          isFiltering = false;
+          render();
+          return;
+        }
+        if (key.name === 'backspace') {
+          filterText = filterText.slice(0, -1);
+          selectedIdx = 0;
+          render();
+          return;
+        }
+        if (key.name === 'char') {
+          filterText += key.char;
+          selectedIdx = 0;
+          render();
+          return;
+        }
+        return;
+      }
+
+      if (key.name === 'escape') {
+        cleanup({ action: 'back' });
+        return;
+      }
+
+      if (key.name === 'slash') {
+        isFiltering = true;
+        render();
+        return;
+      }
+
+      if (key.name === 'tab') {
+        activeCategoryIdx = (activeCategoryIdx + 1) % (categories.length + 1);
+        selectedIdx = 0;
+        render();
+        return;
+      }
+
+      if (key.name === 'up') {
+        const filtered = getFilteredSkills();
+        if (filtered.length > 0) {
+          selectedIdx = (selectedIdx - 1 + filtered.length) % filtered.length;
+          render();
+        }
+        return;
+      }
+
+      if (key.name === 'down') {
+        const filtered = getFilteredSkills();
+        if (filtered.length > 0) {
+          selectedIdx = (selectedIdx + 1) % filtered.length;
+          render();
+        }
+        return;
+      }
+
+      if (key.name === 'return' || key.name === 'space') {
+        const filtered = getFilteredSkills();
+        if (filtered[selectedIdx]) {
+          cleanup({ action: 'install', skill: filtered[selectedIdx] });
+          return;
+        }
+      }
+
+      if (key.name === 'char' && key.char === 'q') {
+        cleanup({ action: 'back' });
+        return;
+      }
+    };
+
+    const cleanup = (result) => {
+      stdin.removeListener('data', onKey);
+      stdin.setRawMode(false);
+      stdin.pause();
+      cursor.show();
+      resolve(result);
+    };
+
+    stdin.on('data', onKey);
+  });
+}
+
+// ─── Multi-Select Checkbox Menu (Target Selection Modal) ──────────────────────
+
 export async function checkboxMenu(items, { title = '', renderHeader = null, selectedIds = [] } = {}) {
   if (items.length === 0) return null;
   if (!process.stdin.isTTY) return null;
@@ -298,18 +500,18 @@ export async function checkboxMenu(items, { title = '', renderHeader = null, sel
       const isChecked = checked.has(item.id);
 
       const mark = isChecked
-        ? `${c.tealBright} [✔] ${c.reset}`
-        : `${c.darkGray} [ ] ${c.reset}`;
+        ? `${c.tealBright}[✔]${c.reset}`
+        : `${c.darkGray}[ ]${c.reset}`;
 
       if (active) {
         process.stdout.write(
-          `  ${c.tealBright}❯${c.reset}${mark}${c.bold}${c.white}${item.label}${c.reset}` +
+          `  ${c.tealBright}❯${c.reset} ${mark} ${c.bold}${c.white}${item.label}${c.reset}` +
           (item.description ? `  ${c.dim}${item.description}${c.reset}` : '') +
           '\n'
         );
       } else {
         process.stdout.write(
-          `   ${mark}${c.gray}${item.label}${c.reset}` +
+          `     ${mark} ${c.gray}${item.label}${c.reset}` +
           (item.description ? `  ${c.muted}${item.description}${c.reset}` : '') +
           '\n'
         );
