@@ -8,6 +8,24 @@
 [![Skills: 630+](https://img.shields.io/badge/Skills-633%20Verified-teal)](packages/registry-api/src/catalog.js)
 [![Agent Targets: 15](https://img.shields.io/badge/Agent%20Targets-15%20Supported-purple)](#-supported-agent-environments)
 [![Security Guardrails: 9](https://img.shields.io/badge/Security-9%20Active%20Rules-emerald)](#-security-guardrails--scoring-engine)
+[![CI: Node 20/22/24](https://img.shields.io/badge/CI-Node%2020%2F22%2F24%20%7C%20Ubuntu%2FWin%2FMac-blue)](.github/workflows/ci.yml)
+
+**Community:**
+[![GitHub Discussions](https://img.shields.io/badge/Discussions-Join%20the%20community!-purple)](https://github.com/Blazkojj/skillhub/discussions)
+[![Contributions Welcome](https://img.shields.io/badge/PRs-Welcome-brightgreen)](CONTRIBUTING.md)
+[![Star This Repo](https://img.shields.io/badge/⭐-Star%20on%20GitHub-yellow)](https://github.com/Blazkojj/skillhub)
+
+---
+
+## ⭐ Show Your Support
+
+If SkillHub saves you time managing AI agent skills, please consider:
+
+1. **⭐ Starring this repository** — helps others discover it!
+2. **📢 Sharing on social media** — tag `@AnthropicAI`, `@cursor_ai`, `@opencode`
+3. **🐦 Tweet about it**: *"Just discovered @Blazkojj's SkillHub — it's like NPM for AI coding agents! 630+ skills, 15 targets, one command. 🚀"*
+4. **📝 Writing a blog post or making a YouTube tutorial**.
+5. **🤝 Contributing a skill** — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
@@ -145,6 +163,25 @@ Want to help SkillHub reach **#1 Trending on GitHub**? Follow this battle-tested
 ### 3. Submit to AI Directories & Awesome Lists
 - Submit a PR to [Awesome Cursor Rules](https://github.com/PatrickJS/awesome-cursorrules) adding SkillHub as a package manager.
 - List on Product Hunt & Hacker News.
+
+---
+
+## 🗺️ Roadmap
+
+### v1.1 (Next)
+- [ ] Community skill marketplace (publish your own skills to the registry)
+- [ ] `skillhub update` — auto-update all installed skills to latest versions
+- [ ] `skillhub lock` — deterministic lockfile generation for reproducible builds
+
+### v1.2
+- [ ] Remote registry API at `https://api.skillhub.dev/v1`
+- [ ] `skillhub publish` — publish skills directly to the cloud registry
+- [ ] Skill versioning with semver resolution and dependency trees
+
+### v1.3+
+- [ ] VS Code extension — browse and install skills without leaving the editor
+- [ ] AI-powered skill recommendation engine ("suggest skills based on my project")
+- [ ] Multi-language skill format (TypeScript, Python, Go configs)
 
 ---
 
