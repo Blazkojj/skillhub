@@ -1,0 +1,9 @@
+{
+  "name": "skillhub",
+  "version": "1.0.0",
+  "targets": [
+    "opencode",
+    "claude-code"
+  ],
+  "dependencies": {}
+}

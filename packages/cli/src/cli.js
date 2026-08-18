@@ -8,12 +8,18 @@ import {
   saveProjectConfig,
   stringifySkillSpec
 } from '../../core/src/index.js';
+import { launchInteractiveMenu } from './menu.js';
 import { banner, colors, logSuccess, logInfo, logWarn, logError, formatTable } from './ui.js';
 
 // Internal Official Catalog Fallback for instant offline usage
 import { OFFICIAL_CATALOG } from '../../registry-api/src/catalog.js';
 
 export async function runCli(args) {
+  if (args.length === 0) {
+    await launchInteractiveMenu();
+    return;
+  }
+
   banner();
   const command = args[0] || 'help';
 
