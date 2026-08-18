@@ -6,7 +6,7 @@
     "claude-code"
   ],
   "dependencies": {
-    "docker-devops": "^1.0.0",
-    "app-security-audit": "^1.2.0"
+    "app-security-audit": "^1.2.0",
+    "pytest-expert": "^1.0.0"
   }
 }

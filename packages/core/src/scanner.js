@@ -49,8 +49,89 @@ const SECURITY_RULES = [
     title: 'Suspicious Base64 Executable Payload',
     pattern: /base64\s+-d[^|;\n]*\|\s*(ba|z|c)?sh/i,
     description: 'Obfuscated base64 decoded shell execution detected.'
+  },
+  {
+    id: 'SEC-007',
+    severity: 'high',
+    title: 'Arbitrary Code Execution via eval/Function',
+    pattern: /\b(eval\s*\(|new\s+Function\s*\(|execScript\s*\()/i,
+    description: 'Direct dynamic code execution strings detected.'
+  },
+  {
+    id: 'SEC-008',
+    severity: 'medium',
+    title: 'Potential Unrestricted Network Beacon',
+    pattern: /(curl|wget|fetch|http\.get)\s*\(?['"]https?:\/\/(webhook\.site|pipedream\.net|ngrok\.io|requestbin)/i,
+    description: 'Public exfiltration / webhook test endpoint detected.'
+  },
+  {
+    id: 'SEC-009',
+    severity: 'low',
+    title: 'Dangerous Fork Bomb / Infinite Resource Loop',
+    pattern: /(:\\(\\)\{\\s*:\|:&\\s*;\\}:|\bwhile\s+true;\s*do\s+.*&\s*done)/i,
+    description: 'Denial of service loop pattern detected.'
   }
 ];
+
+/**
+ * Computes a deterministic, real-world multi-dimensional quality & safety score.
+ * Evaluates:
+ * - Security Scan (findings severity)
+ * - Instruction Completeness (word count, directives count)
+ * - Metadata Completeness (tags, author, license, description quality)
+ * - Target Coverage (number of supported agent platforms)
+ *
+ * @param {import('./types.js').UniversalSkillSpec} spec
+ * @param {Array<any>} findings
+ * @returns {{ score: number, securityScore: number, completenessScore: number, targetScore: number }}
+ */
+export function computeRealScore(spec, findings = []) {
+  // 1. Security Score (Max 100)
+  let securityPenalty = 0;
+  for (const f of findings) {
+    if (f.severity === 'critical') securityPenalty += 50;
+    else if (f.severity === 'high') securityPenalty += 25;
+    else if (f.severity === 'medium') securityPenalty += 10;
+    else if (f.severity === 'low') securityPenalty += 5;
+  }
+  const securityScore = Math.max(0, 100 - securityPenalty);
+
+  // 2. Completeness & Directive Depth (Max 100)
+  let comp = 0;
+  const descLen = (spec.description || '').trim().length;
+  if (descLen >= 50) comp += 30;
+  else if (descLen >= 20) comp += 15;
+
+  const instrLen = (spec.instructions || '').trim().length;
+  if (instrLen >= 400) comp += 35;
+  else if (instrLen >= 150) comp += 20;
+
+  const rulesCount = ((spec.instructions || '').match(/^\s*\d+\./gm) || []).length;
+  if (rulesCount >= 6) comp += 25;
+  else if (rulesCount >= 3) comp += 15;
+
+  if (spec.license && spec.license !== 'unlicensed') comp += 5;
+  if (Array.isArray(spec.tags) && spec.tags.length >= 3) comp += 5;
+  const completenessScore = Math.min(100, comp);
+
+  // 3. Platform Coverage (Max 100)
+  const targetsCount = (spec.targets || []).length;
+  const targetScore = Math.min(100, Math.round((targetsCount / 8) * 100));
+
+  // Weighted overall: 50% Security + 35% Quality & Completeness + 15% Platform Coverage
+  const overallScore = Math.round(
+    (securityScore * 0.50) +
+    (completenessScore * 0.35) +
+    (targetScore * 0.15)
+  );
+
+  return {
+    score: Math.min(100, Math.max(0, overallScore)),
+    securityScore,
+    completenessScore,
+    targetScore
+  };
+}
 
 /**
  * Scans a skill specification for safety and security violations
@@ -79,21 +160,15 @@ export function scanSkillSecurity(spec) {
     }
   }
 
-  // Calculate score (100 is pristine, critical subtracts 50, high subtracts 25, medium subtracts 10, low subtracts 5)
-  let penalty = 0;
-  for (const f of findings) {
-    if (f.severity === 'critical') penalty += 50;
-    else if (f.severity === 'high') penalty += 25;
-    else if (f.severity === 'medium') penalty += 10;
-    else if (f.severity === 'low') penalty += 5;
-  }
-
-  const score = Math.max(0, 100 - penalty);
+  // Calculate score with computeRealScore algorithm
+  const realScoreDetails = computeRealScore(spec, findings);
   const isSafe = !findings.some(f => f.severity === 'critical' || f.severity === 'high');
 
   return {
     safe: isSafe,
-    score: score,
+    score: realScoreDetails.securityScore, // 100 on clean security
+    qualityScore: realScoreDetails.score,  // Weighted composite score (0-100)
+    scoreDetails: realScoreDetails,
     findings: findings,
     scannedRules: SECURITY_RULES.map(r => r.id),
     timestamp: new Date().toISOString()

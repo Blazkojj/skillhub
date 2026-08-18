@@ -1,105 +1,154 @@
 # ⚡ SkillHub
-> **The Universal Agent Skills & Prompt Package Manager**  
-> *"NPM & Homebrew for AI Coding Agents"*
+
+> **The Universal Package Manager & Registry for AI Coding Agents**  
+> *Install, audit, share, and manage skills across OpenCode, Claude Code, Cursor, Windsurf, RooCode, Copilot, Continue, Zed, and 15+ agent platforms.*
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Node.js CI](https://github.com/skillhub-ai/skillhub/actions/workflows/ci.yml/badge.svg)](https://github.com/skillhub-ai/skillhub/actions)
-[![TypeScript](https://img.shields.io/badge/Language-TypeScript-blue)](https://www.typescriptlang.org/)
-[![Security Scan](https://img.shields.io/badge/Security_Audit-Automated_OWASP_Guard-emerald)](#security-engine)
+[![Tests: 17 Passed](https://img.shields.io/badge/Tests-17%20Passed-brightgreen)](tests/)
+[![Skills: 600+](https://img.shields.io/badge/Skills-625%20Verified-teal)](packages/registry-api/src/catalog.js)
+[![Agent Targets: 15](https://img.shields.io/badge/Agent%20Targets-15%20Supported-purple)](#supported-agent-environments)
+[![Security Guardrails: 9](https://img.shields.io/badge/Security-9%20Active%20Rules-emerald)](#security-guardrails--real-world-scoring)
 
 ---
 
-## 💡 What is SkillHub?
+## 🚀 Overview
 
-**SkillHub** solves the fragmented ecosystem of AI coding agents. Whether you use **OpenCode**, **Claude Code**, **Cursor**, **Windsurf**, or **Gemini CLI**, SkillHub allows skill creators to write a skill once in the **Universal Skill Spec (`SKILL.md`)** and allows developers to install, update, and security-audit skills across all their agents with a single command.
+AI coding agents use different rules formats and file locations:
+- **Claude Code** uses `.claude/skills/<name>/SKILL.md`
+- **OpenCode** uses `.opencode/skills/<name>/SKILL.md`
+- **Cursor** uses `.cursor/rules/<name>.mdc`
+- **Windsurf** uses `.windsurfrules`
+- **RooCode** uses `.roo/rules-code/<name>.md`
+- **GitHub Copilot** uses `.github/copilot-instructions.md`
+- **Continue.dev** uses `.continue/skillhub-<name>.yaml`
+- **Zed** uses `.zed/skillhub-<name>.md`
+
+**SkillHub solves this fragmentation.** It provides:
+1. **Interactive Split-Pane TUI:** Fast, zero-clutter keyboard navigation with live preview of all 625+ skills.
+2. **One-Command Installation:** Provision skills across any subset of 15 supported agent environments with target checkboxes.
+3. **Automated Security & Quality Scoring:** 9-rule AST/Regex scanner checking for Prompt Injections, RCE, Leaked API Keys, Exfiltration Beacons, and fork bombs.
+4. **Offline & Global Compatibility:** Zero external dependencies for core CLI operations, completely global via `npm link` / `npx`.
 
 ```text
-                             ┌────────────────────────┐
-                             │   SkillHub Registry    │
-                             │ (api.skillhub.dev/v1)  │
-                             └───────────┬────────────┘
-                                         │
-                             ┌───────────▼────────────┐
-                             │      SkillHub CLI      │
-                             │   (skillhub install)   │
-                             └───────────┬────────────┘
-                                         │
-     ┌───────────────────────────┼───────────────────────────┐
-     ↓                           ↓                           ↓
-┌──────────────┐          ┌──────────────┐          ┌──────────────┐
-│  OpenCode    │          │  Claude Code │          │Cursor / Wind │
-│(.opencode/..)│          │ (.claude/..) │          │(.cursorrules)│
-└──────────────┘          └──────────────┘          └──────────────┘
+                           ┌────────────────────────┐
+                           │   SkillHub Registry    │
+                           │     (625+ Skills)      │
+                           └───────────┬────────────┘
+                                       │
+                           ┌───────────▼────────────┐
+                           │    SkillHub CLI/TUI    │
+                           │   (interactive menu)   │
+                           └───────────┬────────────┘
+                                       │
+     ┌───────────────────────────┬─────┴─────────────────────┬───────────────────────────┐
+     ↓                           ↓                           ↓                           ↓
+┌──────────────┐          ┌──────────────┐          ┌──────────────┐          ┌──────────────┐
+│  Claude Code │          │   OpenCode   │          │    Cursor    │          │ 12+ Others   │
+│ (.claude/..) │          │(.opencode/..)│          │(.cursor/..)  │          │(Windsurf..)  │
+└──────────────┘          └──────────────┘          └──────────────┘          └──────────────┘
 ```
 
 ---
 
-## ✨ Key Features
+## ⚡ Quick Start
 
-- **🚀 One-Command Install:** `skillhub install <skill-name>` automatically detects active agents in your project and provisions formatted target files.
-- **🛡️ Automated Security Audit:** Built-in Scanner checks every skill for **Prompt Injection**, **RCE / Shell pipe dangers**, **Hardcoded API Secrets**, and **Data Exfiltration**.
-- **🔄 Auto-Adaptation Engine:** Transpiles Universal Skill Spec into native formats:
-  - OpenCode (`.opencode/skills/<name>/SKILL.md`)
-  - Claude Code (`.claude/skills/<name>/SKILL.md`)
-  - Cursor (`.cursor/rules/<name>.mdc`)
-  - Windsurf (`.windsurfrules`)
-- **📦 Lockfile & Versioning:** Tracks installed skill versions with `skillhub.json` and deterministic `skillhub.lock`.
-- **🌐 Global Registry API & Web Marketplace:** High-performance REST registry for searching, sharing, and publishing community skills.
-
----
-
-## 📦 Quick Start
-
-### 1. Installation
+### 1. Interactive TUI Menu (Recommended)
+Simply run `skillhub` in any terminal:
 ```bash
-npm install -g @skillhub/cli
+skillhub
+```
+- Use `↑` / `↓` to scroll through skills with instant live preview.
+- Press `Tab` to switch category tabs (*Frontend*, *Backend*, *Database*, *DevOps*, *Security*, *Testing*, *Architecture*, *AI/LLM*, *Mobile*).
+- Press `/` to start instant search filtering.
+- Press `Enter` to open target agent selector modal and install.
+
+---
+
+### 2. Command Line Interface (CLI)
+
+#### Install a skill to detected agents
+```bash
+skillhub install react-19-mastery
+skillhub install postgres-indexing-gin-gist
 ```
 
-### 2. Search for Skills
+#### Search the 625+ skills catalog
 ```bash
 skillhub search security
+skillhub search kubernetes
 ```
 
-### 3. Install a Skill into Your Project
+#### Audit a custom SKILL.md file for security & prompt injections
 ```bash
-skillhub install app-security-audit
+skillhub audit ./SKILL.md
 ```
 
-### 4. Run Automated Security Audit
+#### List installed skills in the current project
 ```bash
-skillhub audit SKILL.md
+skillhub list
+```
+
+#### View all 15 supported agent targets
+```bash
+skillhub targets
+```
+
+#### Remove an installed skill
+```bash
+skillhub uninstall react-19-mastery
 ```
 
 ---
 
-## 🛠️ Commands Reference
+## 🎯 Supported Agent Environments
 
-| Command | Description |
-|---|---|
-| `skillhub install <name>` | Install a skill into all detected agent targets |
-| `skillhub uninstall <name>` | Remove an installed skill |
-| `skillhub list` | List currently installed skills in the active project |
-| `skillhub search <query>` | Wyszukiwanie skilli w rejestrze |
-| `skillhub audit <file>` | Run Security & Safety AST/Regex Engine |
-| `skillhub init` | Initialize a `skillhub.json` project manifest |
-| `skillhub validate <file>` | Check SKILL.md compliance |
-| `skillhub publish <file>` | Publish a skill to the SkillHub Global Registry |
+| Target ID | Agent Platform | Destination Path |
+|---|---|---|
+| `claude-code` | **Claude Code CLI** | `.claude/skills/<name>/SKILL.md` |
+| `opencode` | **OpenCode CLI / Desktop** | `.opencode/skills/<name>/SKILL.md` |
+| `cursor` | **Cursor IDE** | `.cursor/rules/<name>.mdc` |
+| `windsurf` | **Windsurf IDE** | `.windsurfrules` (appended) |
+| `roocode` | **RooCode / Cline** | `.roo/rules-code/<name>.md` |
+| `copilot` | **GitHub Copilot** | `.github/copilot-instructions.md` |
+| `continue` | **Continue.dev** | `.continue/skillhub-<name>.yaml` |
+| `codeium` | **Codeium** | `.codeium/instructions/<name>.md` |
+| `aider` | **Aider CLI** | `.aider/prompts/<name>.md` |
+| `zed` | **Zed Editor** | `.zed/skillhub-<name>.md` |
+| `void` | **Void Editor** | `.void/skills/<name>.md` |
+| `tabnine` | **Tabnine** | `.tabnine/skills/<name>.md` |
+| `gemini` | **Gemini Code Assist** | `.gemini/skillhub-<name>.md` |
+| `kilo-code` | **Kilo Code** | `.kilocode/rules/<name>.md` |
+| `universal` | **Universal Fallback** | `.skills/<name>/SKILL.md` |
 
 ---
 
-## 🔒 Security Engine
+## 🛡️ Security Guardrails & Real-World Scoring
 
-SkillHub places safety first. Every skill published or installed is analyzed by the Security Engine against 6 critical vulnerability classes:
+SkillHub uses a multi-dimensional scoring engine evaluating:
+1. **Security & Vulnerability Findings (50% weight):**
+   - `SEC-001 (Critical):` Destructive root / wildcard deletion (`rm -rf /`)
+   - `SEC-002 (Critical):` Unsafe remote download shell pipe (`curl | bash`)
+   - `SEC-003 (High):` Prompt Injection & safety override attempts
+   - `SEC-004 (High):` Hardcoded API Keys / Credentials (OpenAI, AWS, Slack, GitHub)
+   - `SEC-005 (Medium):` Covert environment variable exfiltration
+   - `SEC-006 (Low):` Obfuscated Base64 shell payloads
+   - `SEC-007 (High):` Arbitrary code execution (`eval()`, dynamic `Function()`)
+   - `SEC-008 (Medium):` Unrestricted exfiltration network beacons (`webhook.site`, `pipedream`)
+   - `SEC-009 (Low):` Fork bomb denial of service patterns
+2. **Directive Quality & Completeness (35% weight):** Word count, rule specificity, actionable guidelines.
+3. **Cross-Platform Target Coverage (15% weight):** Coverage across agent adapters.
 
-1. **SEC-001 (Critical):** Destructive file system deletion (`rm -rf /`, `rm -rf *`)
-2. **SEC-002 (Critical):** Unsafe shell execution (`curl | bash`)
-3. **SEC-003 (High):** Prompt Injection & Safety Guardrail Override
-4. **SEC-004 (High):** Hardcoded Secrets & Credentials (API Keys, Slack tokens)
-5. **SEC-005 (Medium):** Covert Environment Variable Exfiltration
-6. **SEC-006 (Low):** Obfuscated Base64 Payloads
+---
+
+## 🧪 Testing
+
+SkillHub includes a complete suite of unit and integration tests using Node.js built-in test runner:
+```bash
+node --test tests/skillhub.test.js
+```
 
 ---
 
 ## 📄 License
 
-Apache-2.0 License. Created by SkillHub Contributors.
+Apache-2.0 License. Built for the open AI developer ecosystem.

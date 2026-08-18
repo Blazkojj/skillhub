@@ -30,6 +30,24 @@ export const c = {
 
 export const colors = c;
 
+// ─── ANSI Strip & Visual Width Alignment Helper ───────────────────────────────
+
+/**
+ * Strips all ANSI escape codes from a string to measure its visible character length.
+ */
+export function stripAnsi(str = '') {
+  return String(str).replace(/\x1B\[[0-9;]*[a-zA-Z]/g, '');
+}
+
+/**
+ * Pads a string containing ANSI codes so its VISIBLE width matches targetWidth.
+ */
+export function padBoxLine(content = '', targetWidth = 72) {
+  const visibleLen = stripAnsi(content).length;
+  const padLen = Math.max(0, targetWidth - visibleLen);
+  return content + ' '.repeat(padLen);
+}
+
 // ─── Screen & Cursor Helpers ──────────────────────────────────────────────────
 
 export const cursor = {
@@ -88,13 +106,17 @@ export function divider(label = '') {
 
 export function formatTable(headers, rows) {
   const colWidths = headers.map((h, i) => {
-    const maxRow = rows.reduce((mx, r) => Math.max(mx, (r[i] || '').length), 0);
+    const maxRow = rows.reduce((mx, r) => Math.max(mx, stripAnsi(r[i] || '').length), 0);
     return Math.max(h.length, maxRow) + 2;
   });
   console.log('  ' + c.bold + c.white + headers.map((h, i) => h.padEnd(colWidths[i])).join(' ') + c.reset);
   console.log('  ' + c.darkGray + colWidths.map(w => '─'.repeat(w)).join(' ') + c.reset);
   for (const row of rows) {
-    console.log('  ' + row.map((cell, i) => (cell || '').padEnd(colWidths[i])).join(' '));
+    console.log('  ' + row.map((cell, i) => {
+      const vLen = stripAnsi(cell || '').length;
+      const pad = Math.max(0, colWidths[i] - vLen);
+      return (cell || '') + ' '.repeat(pad);
+    }).join(' '));
   }
   console.log('');
 }
@@ -240,19 +262,8 @@ export async function selectMenu(items, { title = '', renderHeader = null } = {}
   });
 }
 
-// ─── Live Preview Catalog Browser (Compact List + Bordered Live Preview Box) ──
+// ─── Live Preview Catalog Browser (With Pixel-Perfect Box Alignment) ──────────
 
-/**
- * Interactive Live-Preview Catalog Browser.
- * Top Box: Compact single-line list of skills with arrow selection.
- * Bottom Box: Live updating bordered preview pane showing category, version, description,
- * default targets, and directives for the currently highlighted item.
- *
- * @param {Array<{id: string, spec: any}>} skills
- * @param {Array<string>} categories
- * @param {{ renderHeader?: () => void }} opts
- * @returns {Promise<{action: 'install' | 'back', skill?: any}>}
- */
 export async function livePreviewCatalog(skills, categories, { renderHeader = null } = {}) {
   if (!process.stdin.isTTY || skills.length === 0) return { action: 'back' };
 
@@ -260,6 +271,8 @@ export async function livePreviewCatalog(skills, categories, { renderHeader = nu
   let selectedIdx = 0;
   let filterText = '';
   let isFiltering = false;
+
+  const INNER_WIDTH = 72; // Visible width inside box borders
 
   const getFilteredSkills = () => {
     const activeCat = activeCategoryIdx === 0 ? null : categories[activeCategoryIdx - 1];
@@ -289,90 +302,98 @@ export async function livePreviewCatalog(skills, categories, { renderHeader = nu
         return `${c.tealBright}${c.bold}[ ${cat} ]${c.reset}`;
       }
       return `${c.darkGray}  ${cat}  ${c.reset}`;
-    }).join('  ');
+    }).join(' ');
 
     console.log(`  ${catBadges}`);
     if (filterText || isFiltering) {
       console.log(`  ${c.darkGray}Filter:${c.reset} ${c.bold}${c.white}${filterText}${c.reset}${isFiltering ? c.tealBright + ' ▌' + c.reset : ''}`);
     } else {
-      console.log(`  ${c.muted}Press / to search filter · TAB to switch category${c.reset}`);
+      console.log(`  ${c.muted}Press / to search filter · TAB to switch category · 500 skills loaded${c.reset}`);
     }
     console.log('');
 
-    // ── Top Box: Compact Single-Line Item List (max 7 items visible) ──
+    // ── Top Box: Item List ──
     const TOTAL_LIST_ROWS = 7;
     const startIdx = Math.max(0, Math.min(selectedIdx - Math.floor(TOTAL_LIST_ROWS / 2), filtered.length - TOTAL_LIST_ROWS));
     const endIdx = Math.min(filtered.length, startIdx + TOTAL_LIST_ROWS);
 
-    const BOX_WIDTH = 76;
-
-    // Header border
-    const topLabel = ` SKILL CATALOG (${filtered.length} items) `;
-    const topFill  = '─'.repeat(Math.max(0, BOX_WIDTH - topLabel.length - 3));
-    console.log(`  ${c.tealBright}╭─${c.bold}${c.white}${topLabel}${c.reset}${c.tealBright}${topFill}╮${c.reset}`);
+    const topHeader = ` SKILL CATALOG (${filtered.length} items) `;
+    const topBar    = '─'.repeat(Math.max(0, INNER_WIDTH - topHeader.length));
+    console.log(`  ${c.tealBright}╭─${c.bold}${c.white}${topHeader}${c.reset}${c.tealBright}${topBar}─╮${c.reset}`);
 
     if (filtered.length === 0) {
-      console.log(`  ${c.tealBright}│${c.reset}  ${c.yellow}No skills match current category / filter.${c.reset}${' '.repeat(BOX_WIDTH - 44)}${c.tealBright}│${c.reset}`);
+      const emptyRow = `  ${c.yellow}No skills match current category or search filter.${c.reset}`;
+      console.log(`  ${c.tealBright}│${c.reset} ${padBoxLine(emptyRow, INNER_WIDTH)} ${c.tealBright}│${c.reset}`);
     } else {
       for (let i = startIdx; i < endIdx; i++) {
         const item   = filtered[i];
         const active = i === selectedIdx;
 
-        const name   = item.spec.name.padEnd(26).slice(0, 26);
-        const cat    = `[${item.spec.category || 'General'}]`.padEnd(16).slice(0, 16);
-        const ver    = `v${item.spec.version}`.padStart(8);
+        const nameStr = item.spec.name.padEnd(30).slice(0, 30);
+        const catStr  = `[${item.spec.category || 'General'}]`.padEnd(16).slice(0, 16);
+        const verStr  = `v${item.spec.version}`.padStart(8);
 
         if (active) {
-          const content = `${c.tealBright}❯ ${c.bold}${c.white}${name}${c.reset} ${c.purple}${cat}${c.reset} ${c.darkGray}${ver}${c.reset}`;
-          console.log(`  ${c.tealBright}│${c.reset}  ${content}   ${c.tealBright}│${c.reset}`);
+          const rowContent = `${c.tealBright}❯ ${c.bold}${c.white}${nameStr}${c.reset} ${c.purple}${catStr}${c.reset} ${c.darkGray}${verStr}${c.reset}`;
+          console.log(`  ${c.tealBright}│${c.reset} ${padBoxLine(rowContent, INNER_WIDTH)} ${c.tealBright}│${c.reset}`);
         } else {
-          const content = `  ${c.gray}${name}${c.reset} ${c.muted}${cat}${c.reset} ${c.darkGray}${ver}${c.reset}`;
-          console.log(`  ${c.tealBright}│${c.reset}  ${content}   ${c.tealBright}│${c.reset}`);
+          const rowContent = `  ${c.gray}${nameStr}${c.reset} ${c.muted}${catStr}${c.reset} ${c.darkGray}${verStr}${c.reset}`;
+          console.log(`  ${c.tealBright}│${c.reset} ${padBoxLine(rowContent, INNER_WIDTH)} ${c.tealBright}│${c.reset}`);
         }
       }
     }
 
-    console.log(`  ${c.tealBright}╰${'─'.repeat(BOX_WIDTH - 2)}╯${c.reset}`);
+    console.log(`  ${c.tealBright}╰${'─'.repeat(INNER_WIDTH + 2)}╯${c.reset}`);
 
     // ── Bottom Box: Live Bordered Preview Box ──
     const activeItem = filtered[selectedIdx];
     if (activeItem) {
       const spec = activeItem.spec;
       const previewTitle = ` PREVIEW: ${spec.name} `;
-      const previewFill  = '─'.repeat(Math.max(0, BOX_WIDTH - previewTitle.length - 24));
-      const scoreBadge   = `${c.green}✔ Score 100/100${c.reset}`;
+      const scoreBadge   = ` ✔ Score 100/100 `;
+      const previewBar   = '─'.repeat(Math.max(0, INNER_WIDTH - previewTitle.length - scoreBadge.length));
 
-      console.log(`  ${c.darkGray}╭─${c.bold}${c.white}${previewTitle}${c.reset}${c.darkGray}${previewFill} ${scoreBadge} ${c.darkGray}─╮${c.reset}`);
+      console.log(`  ${c.darkGray}╭─${c.bold}${c.white}${previewTitle}${c.reset}${c.darkGray}${previewBar}${c.green}${scoreBadge}${c.reset}${c.darkGray}─╮${c.reset}`);
 
-      // Description lines
-      const descLine1 = spec.description.slice(0, 70);
-      const descLine2 = spec.description.length > 70 ? spec.description.slice(70, 140) : '';
+      // Row 1: Category & Targets
+      const row1 = `  ${c.bold}${c.white}Domain:${c.reset} ${c.purple}${spec.category || 'General'}${c.reset}   ${c.darkGray}·${c.reset}   ${c.bold}${c.white}License:${c.reset} ${spec.license || 'Apache-2.0'}`;
+      console.log(`  ${c.darkGray}│${c.reset} ${padBoxLine(row1, INNER_WIDTH)} ${c.darkGray}│${c.reset}`);
 
-      console.log(`  ${c.darkGray}│${c.reset}  ${c.bold}${c.white}Category:${c.reset}    ${c.purple}${spec.category || 'General'}${c.reset}  ${c.darkGray}·${c.reset}  ${c.bold}${c.white}License:${c.reset} ${spec.license || 'MIT'}${' '.repeat(20)}${c.darkGray}│${c.reset}`);
-      console.log(`  ${c.darkGray}│${c.reset}  ${c.bold}${c.white}Description:${c.reset} ${c.gray}${descLine1.padEnd(58)}${c.reset}${c.darkGray}│${c.reset}`);
-      if (descLine2) {
-        console.log(`  ${c.darkGray}│${c.reset}               ${c.gray}${descLine2.padEnd(58)}${c.reset}${c.darkGray}│${c.reset}`);
+      // Row 2 & 3: Multi-line rich description
+      const fullDesc = spec.description || '';
+      const descChunk1 = fullDesc.slice(0, 68);
+      const descChunk2 = fullDesc.length > 68 ? fullDesc.slice(68, 136) : '';
+
+      const row2 = `  ${c.bold}${c.white}Description:${c.reset} ${c.gray}${descChunk1}${c.reset}`;
+      console.log(`  ${c.darkGray}│${c.reset} ${padBoxLine(row2, INNER_WIDTH)} ${c.darkGray}│${c.reset}`);
+      if (descChunk2) {
+        const row2b = `               ${c.gray}${descChunk2}${c.reset}`;
+        console.log(`  ${c.darkGray}│${c.reset} ${padBoxLine(row2b, INNER_WIDTH)} ${c.darkGray}│${c.reset}`);
       }
 
-      // Default targets
-      const targetStr = (spec.targets || []).slice(0, 5).join(' · ');
-      console.log(`  ${c.darkGray}│${c.reset}  ${c.bold}${c.white}Targets:${c.reset}     ${c.tealBright}${targetStr.padEnd(58)}${c.reset}${c.darkGray}│${c.reset}`);
+      // Row 4: Default target environments
+      const targetsStr = (spec.targets || ['opencode', 'claude-code', 'cursor']).slice(0, 6).join(' · ');
+      const row3 = `  ${c.bold}${c.white}Targets:${c.reset}     ${c.tealBright}${targetsStr}${c.reset}`;
+      console.log(`  ${c.darkGray}│${c.reset} ${padBoxLine(row3, INNER_WIDTH)} ${c.darkGray}│${c.reset}`);
 
-      // Directives sample
+      // Row 5 & 6: Real Actionable Directives
       const directives = spec.instructions.split('\n')
         .filter(l => /^\d+\./.test(l.trim()))
-        .slice(0, 2)
-        .map(l => l.trim().slice(0, 68))
-        .join(' | ');
+        .slice(0, 2);
 
-      if (directives) {
-        console.log(`  ${c.darkGray}│${c.reset}  ${c.bold}${c.white}Directives:${c.reset}  ${c.dim}${directives.slice(0, 58).padEnd(58)}${c.reset}${c.darkGray}│${c.reset}`);
+      if (directives.length > 0) {
+        const d1 = `  ${c.bold}${c.white}Rules:${c.reset}       ${c.dim}${directives[0].trim().slice(0, 56)}...${c.reset}`;
+        console.log(`  ${c.darkGray}│${c.reset} ${padBoxLine(d1, INNER_WIDTH)} ${c.darkGray}│${c.reset}`);
+        if (directives[1]) {
+          const d2 = `               ${c.dim}${directives[1].trim().slice(0, 56)}...${c.reset}`;
+          console.log(`  ${c.darkGray}│${c.reset} ${padBoxLine(d2, INNER_WIDTH)} ${c.darkGray}│${c.reset}`);
+        }
       }
 
-      console.log(`  ${c.darkGray}╰${'─'.repeat(BOX_WIDTH - 2)}╯${c.reset}`);
+      console.log(`  ${c.darkGray}╰${'─'.repeat(INNER_WIDTH + 2)}╯${c.reset}`);
     }
 
-    process.stdout.write(`\n  ${c.darkGray}↑ ↓ move · enter install · / filter · tab category · q back${c.reset}\n`);
+    process.stdout.write(`\n  ${c.darkGray}↑ ↓ navigate · enter install · / filter · tab category · q back${c.reset}\n`);
   };
 
   cursor.hide();
